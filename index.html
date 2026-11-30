@@ -138,6 +138,48 @@ textarea{ min-height:70px; margin-bottom:8px; }
 /* Keep line breaks the author typed (posts, quoted/reposted text, comments, shared cards) */
 .post-content, .repost-box > div, #repostPreview > div, .shared-card > div, .comment-text { white-space: pre-line; }
 
+/* Onboarding (new accounts) */
+.ob-modal{ max-width:420px; }
+.ob-body{ text-align:left; padding-top:22px; gap:10px; }
+.ob-body h3{ margin:0; font-size:20px; }
+.ob-muted{ font-size:12px; opacity:.7; margin:0; line-height:1.4; }
+.ob-dots{ display:flex; gap:6px; justify-content:center; margin-bottom:4px; }
+.ob-dots span{ width:8px; height:8px; border-radius:50%; background:rgba(0,0,0,.2); transition:all .2s; }
+.ob-dots span.on{ background:#547538; width:22px; border-radius:6px; }
+body.dark .ob-dots span{ background:rgba(255,255,255,.25); }
+body.dark .ob-dots span.on{ background:#8fbf62; }
+.ob-step{ display:flex; flex-direction:column; gap:10px; }
+.ob-preview{ display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px; background:rgba(84,117,56,.12); }
+.ob-preview .profile-pic{ width:44px; height:44px; cursor:default; flex:none; }
+.ob-preview strong{ display:block; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ob-preview small{ font-size:12px; opacity:.7; }
+.ob-preview > div{ min-width:0; }
+.ob-form{ display:flex; flex-direction:column; gap:6px; }
+.ob-form label{ font-size:11px; font-weight:bold; color:#444; }
+body.dark .ob-form label{ color:#ccc; }
+.ob-form input[type="text"], .ob-form textarea{ font-size:14px; background:#f0f0f0; margin:0; }
+.ob-handle-wrap{ display:flex; align-items:center; background:#f0f0f0; border-radius:12px; padding-left:12px; }
+.ob-handle-wrap span{ font-weight:bold; opacity:.6; }
+.ob-handle-wrap input[type="text"]{ background:transparent !important; padding-left:4px; }
+body.dark .ob-form input[type="text"], body.dark .ob-form textarea, body.dark .ob-handle-wrap{ background:#333; color:#eee; }
+.ob-count{ font-size:10px; opacity:.6; text-align:right; }
+.ob-avatar-row{ display:flex; align-items:center; gap:14px; }
+.ob-avatar{ width:72px; height:72px; border-radius:50%; object-fit:cover; background:#ccc; flex:none; }
+.ob-avatar-actions{ display:flex; gap:6px; flex-wrap:wrap; }
+.ob-theme{ display:flex; gap:6px; }
+.ob-theme .btn.ob-sel{ box-shadow:0 0 0 2px #547538; font-weight:bold; }
+.ob-nav{ display:flex; gap:8px; justify-content:space-between; align-items:center; margin-top:4px; }
+.ob-nav .primary{ flex:1; background:#547538; color:#fff; }
+.ob-nav .primary:disabled{ opacity:.45; cursor:not-allowed; }
+.ob-people{ display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto; }
+.ob-person{ display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px; background:rgba(0,0,0,.05); }
+body.dark .ob-person{ background:rgba(255,255,255,.07); }
+.ob-person .profile-pic{ width:34px; height:34px; cursor:default; flex:none; }
+.ob-person .grow{ flex:1; min-width:0; font-size:13px; }
+.ob-person .grow strong, .ob-person .grow small{ display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ob-person .grow small{ opacity:.65; font-size:11px; }
+.ob-signout{ align-self:center; font-size:11px; cursor:pointer; opacity:.7; margin-top:2px; }
+
 /* DM tabs (Chats list + open chat) */
 #dmTabs { display: none; gap: 4px; padding: 6px 10px 0; background: #444; align-items: flex-end; }
 .dm-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 12px; border: none; border-radius: 8px 8px 0 0; background: #555; color: #ddd; cursor: pointer; max-width: 170px; }
@@ -1006,6 +1048,64 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
   <div class="modal-body" id="threadBody" style="padding-top:34px;"></div></div></div>
 <div class="modal-overlay" id="modModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="padding-top:28px;"><h3 style="margin:0;">🚩 Reported posts</h3><div id="modBody"></div></div></div></div>
+
+<div class="modal-overlay" id="onboardModal" style="z-index:95;">
+  <div class="profile-modal ob-modal" role="dialog" aria-modal="true" aria-labelledby="obTitle">
+    <div class="modal-body ob-body">
+      <div class="ob-dots" id="obDots"><span></span><span></span><span></span></div>
+
+      <section class="ob-step" data-step="1">
+        <h3 id="obTitle">Welcome to Qlix 👋</h3>
+        <p class="ob-muted">Let's set up how you'll show up. You can change all of this later in Edit Profile.</p>
+        <div class="ob-preview">
+          <img class="profile-pic" id="obPrevPic" alt="You">
+          <div><strong id="obPrevName">Your name</strong><small id="obPrevHandle">@handle</small></div>
+        </div>
+        <div class="ob-form">
+          <label for="obName">Display name</label>
+          <input type="text" id="obName" maxlength="40" placeholder="Jane Doe" autocomplete="name">
+          <label for="obHandle">Handle</label>
+          <div class="ob-handle-wrap"><span>@</span><input type="text" id="obHandle" maxlength="20" placeholder="janedoe" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+          <div class="status-msg" id="obHandleStatus"></div>
+        </div>
+        <div class="ob-nav"><button type="button" class="btn primary" id="obNext1" disabled>Continue</button></div>
+      </section>
+
+      <section class="ob-step" data-step="2" style="display:none;">
+        <h3>Make it yours</h3>
+        <p class="ob-muted">A photo and a short bio help people recognise you. Both are optional.</p>
+        <div class="ob-avatar-row">
+          <img class="ob-avatar" id="obAvatarImg" alt="Your photo">
+          <div class="ob-avatar-actions">
+            <button type="button" class="btn btn-sm" id="obPhotoBtn">Upload photo</button>
+            <button type="button" class="btn btn-sm" id="obPhotoRemove">Remove</button>
+            <input type="file" id="obAvatarFile" accept="image/*" hidden>
+          </div>
+        </div>
+        <div class="ob-form">
+          <label for="obBio">Bio</label>
+          <textarea id="obBio" maxlength="160" placeholder="Tell people a little about yourself…"></textarea>
+          <div class="ob-count" id="obBioCount">0/160</div>
+          <label>Appearance</label>
+          <div class="ob-theme">
+            <button type="button" class="btn btn-sm" data-ob-theme="light">☀️ Light</button>
+            <button type="button" class="btn btn-sm" data-ob-theme="dark">🌙 Dark</button>
+          </div>
+        </div>
+        <div class="ob-nav"><button type="button" class="btn btn-sm" id="obBack2">Back</button><button type="button" class="btn primary" id="obNext2">Continue</button></div>
+      </section>
+
+      <section class="ob-step" data-step="3" style="display:none;">
+        <h3>Find your people</h3>
+        <p class="ob-muted">Follow a few accounts and their posts will show up in your Following feed.</p>
+        <div class="ob-people" id="obPeople"></div>
+        <div class="ob-nav"><button type="button" class="btn btn-sm" id="obBack3">Back</button><button type="button" class="btn primary" id="obFinish">Start exploring</button></div>
+      </section>
+
+      <a class="forgot ob-signout" id="obSignOut">Sign out</a>
+    </div>
+  </div>
+</div>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
@@ -2258,7 +2358,8 @@ onAuthStateChanged(auth, async (user) => {
         handle: generatedHandle,
         photoURL: user.photoURL || "",
         bio: "",
-        headerUrl: ""
+        headerUrl: "",
+        onboarded: false
       });
       userSnap = await getDoc(doc(db, "users", user.uid));
     }
@@ -2286,7 +2387,9 @@ onAuthStateChanged(auth, async (user) => {
     loadUserMeta(userData);
     syncThemeFromProfile(userData);
     listenMyGroups();
+    maybeOnboard();
   } else {
+    obClose();
     blockedIds = new Set();
     if (muteUnsub) { muteUnsub(); muteUnsub = null; }
     mutedIds = new Set();
@@ -2729,10 +2832,12 @@ document.getElementById("emailSignUpForm").onsubmit = async (e) => {
       email: email,
       photoURL: "",
       bio: "",
-      headerUrl: ""
+      headerUrl: "",
+      onboarded: false
     });
 
     document.getElementById("authModal").classList.remove("open");
+    maybeOnboard();
   } catch (err) {
     document.getElementById("authErrorMsg").textContent = err.message;
   }
@@ -2803,6 +2908,196 @@ document.getElementById("saveProfileBtn").onclick = async () => {
     status.textContent = "Error updating profile: " + err.message;
   }
 };
+
+// ================= Onboarding (new accounts) =================
+// New accounts are saved with onboarded:false. Accounts that existed before this
+// feature have no such field, so they are never interrupted.
+const OB_RESERVED = new Set(["admin","administrator","qlix","support","help","mod","moderator","staff","official","root","system","null","undefined"]);
+const obEl = id => document.getElementById(id);
+const obClean = v => String(v || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
+let obOpen = false, obStepNo = 1, obDirty = {}, obPhoto = "", obHandleOk = false, obHandleTimer = null, obCheckSeq = 0, obFollowing = new Set();
+
+function obStatus(cls, msg) { const el = obEl("obHandleStatus"); el.className = "status-msg" + (cls ? " " + cls : ""); el.textContent = msg; }
+function obShow(n) {
+  obStepNo = n;
+  document.querySelectorAll("#onboardModal .ob-step").forEach(sec => sec.style.display = (+sec.dataset.step === n) ? "flex" : "none");
+  document.querySelectorAll("#obDots span").forEach((d, i) => d.classList.toggle("on", i === n - 1));
+  const dark = document.body.classList.contains("dark");
+  document.querySelectorAll("[data-ob-theme]").forEach(b => b.classList.toggle("ob-sel", (b.dataset.obTheme === "dark") === dark));
+  obEl("onboardModal").querySelector(".profile-modal").scrollTop = 0;
+}
+function obPreview() {
+  const name = obEl("obName").value.trim(), h = obClean(obEl("obHandle").value);
+  obEl("obPrevName").textContent = name || "Your name";
+  obEl("obPrevHandle").textContent = "@" + (h || "handle");
+  obEl("obPrevPic").src = avatarSrc(obPhoto, name || h || "?");
+  obEl("obAvatarImg").src = avatarSrc(obPhoto, name || h || "?");
+}
+function obValidate() { obEl("obNext1").disabled = !(obEl("obName").value.trim() && obHandleOk); }
+function obCheckHandle() {
+  const h = obClean(obEl("obHandle").value);
+  clearTimeout(obHandleTimer); obHandleOk = false; obValidate();
+  if (!h) return obStatus("", "Letters, numbers and underscores, 3–20 characters.");
+  if (h.length < 3) return obStatus("", "At least 3 characters.");
+  if (OB_RESERVED.has(h)) return obStatus("error", "That handle is reserved.");
+  obStatus("", "Checking…");
+  const seq = ++obCheckSeq;
+  obHandleTimer = setTimeout(async () => {
+    try {
+      const sn = await getDocs(query(collection(db, "users"), where("handle", "==", h)));
+      if (seq !== obCheckSeq) return;
+      const taken = sn.docs.some(x => x.id !== currentUser.uid);
+      obHandleOk = !taken;
+      obStatus(taken ? "error" : "success", taken ? "@" + h + " is already taken." : "@" + h + " is available ✓");
+    } catch (e) {
+      if (seq !== obCheckSeq) return;
+      obHandleOk = true; // re-checked when you press Continue
+      obStatus("", "Couldn't check right now. We'll check again when you continue.");
+    }
+    obValidate();
+  }, 300);
+}
+function obPrefill(d) {
+  const nm = (d.displayName && d.displayName !== d.email) ? d.displayName : (currentUser.displayName || "");
+  if (!obDirty.name) obEl("obName").value = nm;
+  if (!obDirty.handle) obEl("obHandle").value = obClean(d.handle || (currentUser.email || "").split("@")[0]);
+  if (!obDirty.bio) { obEl("obBio").value = d.bio || ""; obEl("obBioCount").textContent = obEl("obBio").value.length + "/160"; }
+  if (!obDirty.photo) obPhoto = d.photoURL || currentUser.photoURL || "";
+  obPreview(); obCheckHandle();
+}
+async function maybeOnboard() {
+  if (!currentUser) return;
+  try {
+    const d = (await getDoc(doc(db, "users", currentUser.uid))).data() || {};
+    if (d.onboarded !== false) return;
+    if (obOpen) { obPrefill(d); return; } // signup finished writing after we opened
+    obOpen = true; obDirty = {}; obFollowing = new Set();
+    obPrefill(d); obShow(1);
+    obEl("onboardModal").classList.add("open");
+    setTimeout(() => obEl("obName").focus(), 50);
+  } catch (e) {}
+}
+function obClose() { obOpen = false; obEl("onboardModal").classList.remove("open"); }
+function obRefreshHeader(name, handle) {
+  if (name) obEl("obPrevName").textContent = name;
+  document.getElementById("userName").textContent = name || currentUser.email;
+  document.getElementById("userHandle").textContent = handle ? "@" + handle : "";
+  document.getElementById("userPic").src = avatarSrc(obPhoto || currentUser.photoURL, name || currentUser.email);
+}
+
+obEl("obName").addEventListener("input", () => { obDirty.name = true; obPreview(); obValidate(); });
+obEl("obHandle").addEventListener("input", e => {
+  obDirty.handle = true;
+  const c = obClean(e.target.value);
+  if (c !== e.target.value) e.target.value = c;
+  obPreview(); obCheckHandle();
+});
+["obName", "obHandle"].forEach(id => obEl(id).addEventListener("keydown", e => {
+  if (e.key === "Enter" && !obEl("obNext1").disabled) obEl("obNext1").click();
+}));
+
+obEl("obNext1").onclick = async () => {
+  const btn = obEl("obNext1");
+  const name = obEl("obName").value.trim().slice(0, 40), h = obClean(obEl("obHandle").value);
+  if (!name || h.length < 3 || OB_RESERVED.has(h)) return;
+  btn.disabled = true;
+  try {
+    const sn = await getDocs(query(collection(db, "users"), where("handle", "==", h)));
+    if (sn.docs.some(x => x.id !== currentUser.uid)) { obHandleOk = false; obStatus("error", "@" + h + " was just taken. Try another."); return; }
+    await setDoc(doc(db, "users", currentUser.uid), { displayName: name, handle: h, email: currentUser.email }, { merge: true });
+    await updateProfile(currentUser, { displayName: name }).catch(() => {});
+    picCache.delete(currentUser.uid);
+    obRefreshHeader(name, h);
+    obShow(2);
+  } catch (err) {
+    obStatus("error", "Couldn't save: " + err.message);
+  } finally { obValidate(); }
+};
+
+obEl("obBio").addEventListener("input", e => { obDirty.bio = true; obEl("obBioCount").textContent = e.target.value.length + "/160"; });
+obEl("obPhotoBtn").onclick = () => obEl("obAvatarFile").click();
+obEl("obAvatarFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { obPhoto = await resizeImage(f, 96, true, 0.7); obDirty.photo = true; obPreview(); }
+  catch (err) { toast(err.message); }
+  e.target.value = "";
+};
+obEl("obPhotoRemove").onclick = () => { obPhoto = ""; obDirty.photo = true; obPreview(); };
+document.querySelectorAll("[data-ob-theme]").forEach(b => b.onclick = () => {
+  const d = b.dataset.obTheme === "dark";
+  applyTheme(d);
+  try { localStorage.setItem("qlixDark", d ? "1" : "0"); } catch {}
+  obShow(obStepNo);
+});
+obEl("obBack2").onclick = () => obShow(1);
+obEl("obBack3").onclick = () => obShow(2);
+obEl("obNext2").onclick = async () => {
+  const btn = obEl("obNext2"); btn.disabled = true;
+  try {
+    await setDoc(doc(db, "users", currentUser.uid), { photoURL: obPhoto, bio: obEl("obBio").value.trim().slice(0, 160) }, { merge: true });
+    picCache.delete(currentUser.uid);
+    obRefreshHeader(obEl("obName").value.trim(), obClean(obEl("obHandle").value));
+    obShow(3); obLoadPeople();
+  } catch (err) { toast("Couldn't save: " + err.message); }
+  btn.disabled = false;
+};
+
+async function obLoadPeople() {
+  const list = obEl("obPeople");
+  list.innerHTML = "<p class='ob-muted'>Looking for people…</p>";
+  try {
+    const [snap, mine] = await Promise.all([
+      getDocs(query(collection(db, "users"), limit(40))),
+      getDocs(collection(db, "users", currentUser.uid, "following"))
+    ]);
+    obFollowing = new Set(mine.docs.map(d => d.id));
+    const users = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(u => u.id !== currentUser.uid && u.handle && u.displayName && !blockedIds.has(u.id))
+      .sort(() => Math.random() - 0.5).slice(0, 8);
+    list.innerHTML = "";
+    if (!users.length) { list.innerHTML = "<p class='ob-muted'>You're one of the first here! People you can follow will show up as others join.</p>"; return; }
+    users.forEach(u => {
+      const row = document.createElement("div");
+      row.className = "ob-person";
+      row.innerHTML = `<img class="profile-pic" src="${esc(avatarSrc(u.photoURL, u.displayName))}" alt="${esc(u.displayName)}"><div class="grow"><strong>${esc(u.displayName)}</strong><small>@${esc(u.handle)}</small></div>`;
+      const b = document.createElement("button");
+      const paint = () => { const f = obFollowing.has(u.id); b.className = "btn btn-sm btn-follow" + (f ? " following" : ""); b.textContent = f ? "Following" : "Follow"; };
+      paint();
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          if (obFollowing.has(u.id)) {
+            await deleteDoc(doc(db, "users", u.id, "followers", currentUser.uid));
+            await deleteDoc(doc(db, "users", currentUser.uid, "following", u.id));
+            obFollowing.delete(u.id);
+          } else {
+            await setDoc(doc(db, "users", u.id, "followers", currentUser.uid), { timestamp: serverTimestamp() });
+            await setDoc(doc(db, "users", currentUser.uid, "following", u.id), { timestamp: serverTimestamp() });
+            notify(u.id, "follow", "");
+            obFollowing.add(u.id);
+          }
+        } catch (err) { toast("Couldn't update follow."); }
+        paint(); b.disabled = false;
+      };
+      row.appendChild(b);
+      list.appendChild(row);
+    });
+  } catch (err) {
+    list.innerHTML = "<p class='ob-muted'>Couldn't load suggestions. You can find people with search any time.</p>";
+  }
+}
+obEl("obFinish").onclick = async () => {
+  const btn = obEl("obFinish"); btn.disabled = true;
+  try {
+    await setDoc(doc(db, "users", currentUser.uid), { onboarded: true }, { merge: true });
+    const name = obEl("obName").value.trim();
+    obClose();
+    toast("You're all set" + (name ? ", " + name : "") + "! 🎉");
+    if (obFollowing.size) setFeedMode("following"); else fetchFeed(true);
+  } catch (err) { toast("Couldn't finish: " + err.message); }
+  btn.disabled = false;
+};
+obEl("obSignOut").onclick = () => signOut(auth);
 
 // ---- Extras ----
 document.getElementById("dmInput").addEventListener("input", () => {
@@ -2991,6 +3286,7 @@ document.addEventListener("click", e => {
   if (e.target.classList && e.target.classList.contains("modal-overlay")) closeOverlay(e.target);
 });
 function closeOverlay(el) {
+  if (el.id === "onboardModal" && obOpen && currentUser) return; // must be finished (or signed out)
   el.classList.remove("open");
   if ((el.id === "threadModal" && /^#post-/.test(location.hash)) || (el.id === "profileModal" && /^#(user|id)-/.test(location.hash))) history.replaceState(null, "", location.pathname + location.search);
 }
