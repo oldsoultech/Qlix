@@ -2915,7 +2915,7 @@ document.getElementById("saveProfileBtn").onclick = async () => {
 const OB_RESERVED = new Set(["admin","administrator","qlix","support","help","mod","moderator","staff","official","root","system","null","undefined"]);
 const obEl = id => document.getElementById(id);
 const obClean = v => String(v || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
-let obOpen = false, obStepNo = 1, obDirty = {}, obPhoto = "", obHandleOk = false, obHandleTimer = null, obCheckSeq = 0, obFollowing = new Set();
+let obOpen = false, obUid = null, obStepNo = 1, obDirty = {}, obPhoto = "", obHandleOk = false, obHandleTimer = null, obCheckSeq = 0, obFollowing = new Set();
 
 function obStatus(cls, msg) { const el = obEl("obHandleStatus"); el.className = "status-msg" + (cls ? " " + cls : ""); el.textContent = msg; }
 function obShow(n) {
@@ -2965,19 +2965,23 @@ function obPrefill(d) {
   if (!obDirty.photo) obPhoto = d.photoURL || currentUser.photoURL || "";
   obPreview(); obCheckHandle();
 }
+const obDoneKey = uid => "qlixOnboarded_" + uid;
+const obDoneLocal = uid => { try { return localStorage.getItem(obDoneKey(uid)) === "1"; } catch { return false; } };
 async function maybeOnboard() {
-  if (!currentUser) return;
+  // the account switcher can swap accounts under an open onboarding window
+  if (obOpen && currentUser && obUid && obUid !== currentUser.uid) obClose();
+  if (!currentUser || obDoneLocal(currentUser.uid)) return;
   try {
     const d = (await getDoc(doc(db, "users", currentUser.uid))).data() || {};
-    if (d.onboarded !== false) return;
+    if (d.onboarded !== false) { try { localStorage.setItem(obDoneKey(currentUser.uid), "1"); } catch {} return; }
     if (obOpen) { obPrefill(d); return; } // signup finished writing after we opened
-    obOpen = true; obDirty = {}; obFollowing = new Set();
+    obOpen = true; obUid = currentUser.uid; obDirty = {}; obFollowing = new Set();
     obPrefill(d); obShow(1);
     obEl("onboardModal").classList.add("open");
     setTimeout(() => obEl("obName").focus(), 50);
   } catch (e) {}
 }
-function obClose() { obOpen = false; obEl("onboardModal").classList.remove("open"); }
+function obClose() { obOpen = false; obUid = null; obEl("onboardModal").classList.remove("open"); }
 function obRefreshHeader(name, handle) {
   if (name) obEl("obPrevName").textContent = name;
   document.getElementById("userName").textContent = name || currentUser.email;
@@ -3088,13 +3092,16 @@ async function obLoadPeople() {
 }
 obEl("obFinish").onclick = async () => {
   const btn = obEl("obFinish"); btn.disabled = true;
-  try {
-    await setDoc(doc(db, "users", currentUser.uid), { onboarded: true }, { merge: true });
-    const name = obEl("obName").value.trim();
-    obClose();
-    toast("You're all set" + (name ? ", " + name : "") + "! 🎉");
-    if (obFollowing.size) setFeedMode("following"); else fetchFeed(true);
-  } catch (err) { toast("Couldn't finish: " + err.message); }
+  const uid = currentUser.uid, name = obEl("obName").value.trim();
+  // Remember completion on this device first, so the flow can never loop even if the write below fails.
+  try { localStorage.setItem(obDoneKey(uid), "1"); } catch {}
+  obClose();
+  toast("You're all set" + (name ? ", " + name : "") + "! 🎉");
+  if (obFollowing.size) setFeedMode("following"); else fetchFeed(true);
+  for (let i = 0; i < 2; i++) {
+    try { await setDoc(doc(db, "users", uid), { onboarded: true }, { merge: true }); break; }
+    catch (err) { console.error("Qlix onboarding: couldn't save onboarded flag", err); }
+  }
   btn.disabled = false;
 };
 obEl("obSignOut").onclick = () => signOut(auth);
