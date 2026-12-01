@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Adds reposting to Qlix groups.
 
-Usage:  python add_group_reposts.py index.html
-Writes the patched page to index.new.html and leaves your original untouched.
-Every edit is checked to match exactly once; if any doesn't, nothing is written.
-"""
 import sys
 
 src_path = sys.argv[1] if len(sys.argv) > 1 else "index.html"
