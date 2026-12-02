@@ -1139,7 +1139,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 import { sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { orderBy, limit, startAfter, getCountFromServer, Timestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { orderBy, limit, startAfter, getCountFromServer, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
 const firebaseConfig = {
@@ -1161,11 +1161,9 @@ const googleProvider = new GoogleAuthProvider();
 // ================================================================
 const APP_INFO = {
   name: "Qlix 2",
-  version: "1.9",
+  version: "1.10",
   notes: [
-    "Install Qlix on your phone: Add to Home Screen on iPhone, or Install app on Android and desktop (Settings > Install app)",
-    "Opens full-screen with its own icon, and keeps working with the notch and home bar",
-    "New Admin Panel to Improve Moderation"
+    "Post authors can now change a post's collaborators after publishing: use \u22EF > Edit collaborators"
   ]
 };
 
@@ -1502,7 +1500,7 @@ function createPostCard(post) {
           <button class="btn btn-sm copy-link-item" role="menuitem">🔗 Copy link</button>
           <button class="btn btn-sm send-dm-item" role="menuitem">✉️ Send in a message</button>
           ${collabLeave}
-          ${isAuthor ? `<button class="btn btn-sm edit-btn" role="menuitem">✏️ Edit</button><button class="btn btn-sm pin-btn" role="menuitem">📌 Pin to profile</button><button class="btn btn-sm btn-danger delete-btn" role="menuitem">🗑 Delete</button>`
+          ${isAuthor ? `<button class="btn btn-sm edit-btn" role="menuitem">✏️ Edit</button><button class="btn btn-sm collab-edit-btn" role="menuitem">🤝 Edit collaborators</button><button class="btn btn-sm pin-btn" role="menuitem">📌 Pin to profile</button><button class="btn btn-sm btn-danger delete-btn" role="menuitem">🗑 Delete</button>`
             : (currentUser ? `<button class="btn btn-sm mute-item" role="menuitem">${mutedIds.has(post.authorId) ? "🔈 Unmute" : "🔇 Mute"} ${esc(post.authorName)}</button><button class="btn btn-sm report-btn" role="menuitem">🚩 Report</button>` : "")}${(post.groupId && groupCtx && groupCtx.admin && !isAuthor) ? `<button class="btn btn-sm btn-danger admin-del" role="menuitem">🗑 Remove post</button>` : ""}
         </div>
       </div>
@@ -1594,6 +1592,63 @@ function createPostCard(post) {
         content.innerHTML = renderMentions(t);
         bindMentionLinks(content);
         toast("Post updated");
+      };
+    };
+    card.querySelector(".collab-edit-btn").onclick = async () => {
+      if (card.querySelector(".collab-editor")) return;
+      card.querySelectorAll(".menu-list.open").forEach(m => m.classList.remove("open"));
+      const col = (post.groupId ? "gposts" : "posts");
+      // prefill with the current (non-declined) collaborators' @handles
+      const current = collabList(post).filter(c => c.status !== "declined");
+      const handleOf = {};
+      await Promise.all(current.map(async c => {
+        try { const us = await getDoc(doc(db, "users", c.uid)); handleOf[c.uid] = us.exists() ? (us.data().handle || "") : ""; } catch (e) { handleOf[c.uid] = ""; }
+      }));
+      const ed = document.createElement("div");
+      ed.className = "collab-editor";
+      ed.style.cssText = "margin:8px 0; display:flex; flex-direction:column; gap:6px;";
+      ed.innerHTML = `<input type="text" maxlength="120" aria-label="Collaborator handles" autocomplete="off" placeholder="Up to 3 collaborators: @alex @sam @jo (leave empty to remove all)"><div style="display:flex; gap:6px;"><button type="button" class="btn primary btn-sm collab-save">Save</button><button type="button" class="btn btn-sm collab-cancel">Cancel</button></div>`;
+      const inp = ed.querySelector("input");
+      inp.value = current.map(c => handleOf[c.uid] ? "@" + handleOf[c.uid] : "").filter(Boolean).join(" ");
+      card.querySelector(".post-header").after(ed);
+      attachMentionSuggest(inp);
+      inp.focus();
+      ed.querySelector(".collab-cancel").onclick = () => ed.remove();
+      const saveBtn = ed.querySelector(".collab-save");
+      saveBtn.onclick = async () => {
+        if (saveBtn.disabled) return;
+        saveBtn.disabled = true;
+        try {
+          const handles = [...new Set(inp.value.split(/[\s,]+/).map(h => h.replace(/^@/, "").toLowerCase()).filter(Boolean))];
+          if (handles.length > 3) throw new Error("you can add up to 3 collaborators (4 people in total).");
+          const users = [];
+          for (const h of handles) {
+            const cq = await getDocs(query(collection(db, "users"), where("handle", "==", h), limit(1)));
+            if (cq.empty) throw new Error(`@${h} wasn't found.`);
+            const cu = { uid: cq.docs[0].id, ...cq.docs[0].data() };
+            if (cu.uid === currentUser.uid) throw new Error("you can't collab with yourself.");
+            if (blockedIds.has(cu.uid)) throw new Error(`you've blocked @${h}.`);
+            if (post.groupId) {
+              const mem = await getDoc(doc(db, "groups", post.groupId, "members", cu.uid));
+              if (!mem.exists()) throw new Error(`@${h} isn't in this group yet.`);
+            }
+            users.push(cu);
+          }
+          // keep the status of people who stay; new people start as pending
+          const prev = {};
+          collabList(post).forEach(c => { prev[c.uid] = c.status; });
+          const uids = users.map(u => u.uid);
+          const names = Object.fromEntries(users.map(u => [u.uid, u.displayName || u.handle]));
+          const status = Object.fromEntries(users.map(u => [u.uid, (prev[u.uid] && prev[u.uid] !== "declined") ? prev[u.uid] : "pending"]));
+          const updates = { collabUids: uids, collabNames: names, collabStatus: status };
+          if (post.collabUid) { updates.collabUid = deleteField(); updates.collabName = deleteField(); } // migrate old single-collab posts
+          await updateDoc(doc(db, col, post.id), updates);
+          post.collabUids = uids; post.collabNames = names; post.collabStatus = status;
+          delete post.collabUid; delete post.collabName;
+          uids.filter(u => !prev[u] || prev[u] === "declined").forEach(u => notify(u, post.groupId ? "group_collab" : "collab", post.text, post.groupId || post.id));
+          toast("Collaborators updated");
+          card.replaceWith(createPostCard(post));
+        } catch (e) { toast("Couldn't update collaborators: " + e.message); saveBtn.disabled = false; }
       };
     };
     card.querySelector(".pin-btn").onclick = async () => {
