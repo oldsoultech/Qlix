@@ -208,6 +208,15 @@ body.dark .dm-tab { background: #2a2a2a; color: #bbb; }
 body.dark .dm-tab:hover { background: #333; }
 body.dark .dm-tab.active { background: #161616; color: #eee; }
 
+
+/* Group chats */
+.gc-sender{ font-size:10px; font-weight:bold; opacity:.75; }
+.gc-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.gc-chip{ display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:12px; font-size:12px; background:rgba(0,0,0,.08); cursor:pointer; }
+body.dark .gc-chip{ background:rgba(255,255,255,.12); }
+.gc-note{ font-size:11px; opacity:.7; margin:0; }
+#gcInfoBtn{ margin-left:auto; }
+
 /* DM List & Notification Items */
 .notif-item, .dm-list-item {
   background: white; padding: 10px; border-radius: 8px; border: 1px solid #ddd;
@@ -976,6 +985,7 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
   <div id="dmTabs">
     <button class="dm-tab" id="dmTabList" type="button">💬 Chats</button>
     <span class="dm-tab active" id="dmTabChat"><span class="dm-tab-name" id="dmTabChatName"></span><button class="dm-tab-x" id="dmTabChatClose" type="button" aria-label="Close chat" title="Close chat">✕</button></span>
+    <button class="dm-tab" id="gcInfoBtn" type="button" style="display:none;">ⓘ Members</button>
   </div>
   <div class="dm-body" id="dmBody"></div>
   <div id="typingIndicator">typing…</div>
@@ -1074,6 +1084,33 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
     <input type="text" id="shareNote" maxlength="200" placeholder="Add a message (optional)" aria-label="Message to send with the post">
     <input type="text" id="shareSearch" placeholder="Search a @handle…" autocomplete="off" aria-label="Search people">
     <div id="shareList"></div>
+  </div></div></div>
+
+
+<!-- New group chat -->
+<div class="modal-overlay" id="gcNewModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
+  <div class="modal-body" style="text-align:left; padding-top:34px;">
+    <h3 style="margin:0;">👥 New group chat</h3>
+    <input type="text" id="gcNewName" maxlength="40" placeholder="Group chat name" aria-label="Group chat name">
+    <div class="gc-chips" id="gcNewChips"></div>
+    <p class="gc-note" id="gcNewCount"></p>
+    <input type="text" id="gcNewSearch" placeholder="Search a @handle…" autocomplete="off" aria-label="Search people">
+    <div id="gcNewList"></div>
+    <button class="btn primary" id="gcCreateGo" style="background:#547538; color:#fff; align-self:flex-start;">Create chat</button>
+  </div></div></div>
+
+<!-- Group chat info / members -->
+<div class="modal-overlay" id="gcInfoModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
+  <div class="modal-body" style="text-align:left; padding-top:34px;">
+    <h3 style="margin:0;" id="gcInfoTitle">Group chat</h3>
+    <div id="gcRenameRow" style="display:none; gap:6px;"><input type="text" id="gcRenameInput" maxlength="40" aria-label="Chat name" style="flex:1;"><button class="btn btn-sm primary" id="gcRenameBtn" style="background:#547538; color:#fff;">Rename</button></div>
+    <div id="gcMemberList"></div>
+    <div id="gcAddSec" style="display:none; flex-direction:column; gap:6px;">
+      <input type="text" id="gcAddSearch" placeholder="Add someone — search a @handle…" autocomplete="off" aria-label="Add people">
+      <div id="gcAddList"></div>
+    </div>
+    <button class="btn btn-sm btn-danger" id="gcLeaveBtn" style="align-self:flex-start;">Leave chat</button>
+    <button class="btn btn-sm btn-danger" id="gcDeleteBtn" style="align-self:flex-start; display:none;">Delete chat for everyone</button>
   </div></div></div>
 
 <div id="installBanner" role="status"><span id="installBannerText"></span><button id="installBannerClose" aria-label="Dismiss">Got it</button></div>
@@ -1226,6 +1263,7 @@ const dropVideo = v => { if (v && v.path && v.provider !== "cloudinary") deleteO
 
 let currentUser = null;
 let activeChatUserId = null;
+let activeGroupChat = null; // {id, name, ownerId, members[]} while a group chat is open
 let dmUnsubscribe = null;
 let notifUnsubscribe = null;
 let dmListUnsub = null;
@@ -2180,6 +2218,8 @@ function stopDrawerListeners() {
   clearTimeout(typingHideTimer);
   clearMyTyping();
   activeChatUserId = null;
+  activeGroupChat = null;
+  document.getElementById("gcInfoBtn").style.display = "none";
   setTyping(false);
   document.getElementById("dmTabs").style.display = "none";
 }
@@ -2243,6 +2283,7 @@ function openChat(targetUserId, targetUserName) {
 
 document.getElementById("sendDmBtn").onclick = async () => {
   const input = document.getElementById("dmInput");
+  if (activeGroupChat) return sendGroupChatMessage();
   const text = input.value.trim();
   if (!text || !activeChatUserId || !currentUser) return;
   if (blockedIds.has(activeChatUserId)) return toast("Unblock this user to message them.");
@@ -2287,7 +2328,7 @@ function openNotificationsDrawer() {
 
   getDocs(q).then(snapshot => {
     snapshot.docs.forEach(d => {
-      if (!d.data().read && d.data().type !== "dm") {
+      if (!d.data().read && d.data().type !== "dm" && d.data().type !== "gchat") {
         updateDoc(doc(db, "notifications", d.id), { read: true });
       }
     });
@@ -2305,10 +2346,10 @@ function openNotificationsDrawer() {
 
     notifs.forEach(n => {
       const item = document.createElement("div");
-      item.className = `notif-item ${n.type === 'dm' ? 'notif-dm' : ''}`;
+      item.className = `notif-item ${(n.type === 'dm' || n.type === 'gchat') ? 'notif-dm' : ''}`;
       
       const who = esc(n.senderName);
-      const titles = { mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab` };
+      const titles = { mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
       let titleText = titles[n.type] || `${who} mentioned you`;
       if (n.type === "dm") titleText = `💬 New DM from ${esc(n.senderName)}`;
 
@@ -2321,6 +2362,8 @@ function openNotificationsDrawer() {
       item.onclick = () => {
         if (n.type === "dm") {
           openChat(n.senderId, n.senderName);
+        } else if (String(n.type).startsWith("gchat") && n.chatId) {
+          openGroupChat(n.chatId);
         } else if (String(n.type).startsWith("group") && n.postId) {
           document.getElementById("dmDrawer").classList.remove("open");
           openGroup(n.postId);
@@ -2350,7 +2393,7 @@ document.getElementById("clearNotifsBtn").onclick = async () => {
   await Promise.all(deletePromises);
 };
 
-// Open Direct Messages Drawer
+// Open Direct Messages Drawer (1:1 chats + group chats, newest first)
 function openDmsDrawer() {
   if (!currentUser) return;
   stopDrawerListeners();
@@ -2363,9 +2406,37 @@ function openDmsDrawer() {
   dmBody.innerHTML = "<p style='font-size:12px; color:#666;'>Loading conversations...</p>";
   document.getElementById("dmDrawer").classList.add("open");
 
-  const q = query(collection(db, "direct_messages"), where("participants", "array-contains", currentUser.uid));
+  let dmItems = null, gcItems = null;
+  const paint = () => {
+    if (myToken !== dmListToken || dmItems === null || gcItems === null) return;
+    dmBody.innerHTML = "";
+    const newBtn = document.createElement("button");
+    newBtn.className = "btn btn-sm primary";
+    newBtn.style.cssText = "align-self:flex-start; background:#547538; color:#fff;";
+    newBtn.textContent = "＋ New group chat";
+    newBtn.onclick = openNewGroupChat;
+    dmBody.appendChild(newBtn);
 
-  dmListUnsub = onSnapshot(q, async (snapshot) => {
+    const all = [...dmItems, ...gcItems].sort((a, b) => b.time - a.time);
+    if (!all.length) {
+      dmBody.insertAdjacentHTML("beforeend", "<p style='font-size:12px; color:#666;'>No messages yet.</p>");
+      return;
+    }
+    all.forEach(it => {
+      const item = document.createElement("div");
+      item.className = "dm-list-item";
+      item.innerHTML = `
+        <div class="dm-user-title">${it.kind === "gc" ? "👥 " : ""}${esc(it.title)}</div>
+        <div class="dm-last-snippet">${esc(it.snippet)}</div>
+        <div style="font-size:9px; color:#999;">${it.time ? formatDate(it.time) : ""}</div>
+      `;
+      item.onclick = it.kind === "gc" ? () => openGroupChat(it.id) : () => openChat(it.otherId, it.title);
+      dmBody.appendChild(item);
+    });
+  };
+
+  const q = query(collection(db, "direct_messages"), where("participants", "array-contains", currentUser.uid));
+  const unsubDm = onSnapshot(q, async (snapshot) => {
     if (myToken !== dmListToken) return;
     const chatsMap = new Map();
 
@@ -2381,7 +2452,6 @@ function openDmsDrawer() {
     }
 
     const conversations = Array.from(chatsMap.values());
-    conversations.sort((a,b) => b.timestamp - a.timestamp);
 
     // fetch names first, then paint only if this list is still the active view
     const names = await Promise.all(conversations.map(async c => {
@@ -2390,28 +2460,315 @@ function openDmsDrawer() {
     }));
     if (myToken !== dmListToken) return;
 
-    dmBody.innerHTML = "";
-    if (conversations.length === 0) {
-      dmBody.innerHTML = "<p style='font-size:12px; color:#666;'>No direct messages yet.</p>";
-      return;
-    }
+    dmItems = conversations.map((c, i) => ({
+      kind: "dm", otherId: c.otherId, title: names[i], time: c.timestamp,
+      snippet: c.text || (c.sharedPost ? "📎 Shared a post" : "")
+    }));
+    paint();
+  });
 
-    conversations.forEach((conv, i) => {
-      const otherName = names[i];
-
-      const item = document.createElement("div");
-      item.className = "dm-list-item";
-      item.innerHTML = `
-        <div class="dm-user-title">${esc(otherName)}</div>
-        <div class="dm-last-snippet">${esc(conv.text || (conv.sharedPost ? "📎 Shared a post" : ""))}</div>
-        <div style="font-size:9px; color:#999;">${formatDate(conv.timestamp)}</div>
-      `;
-
-      item.onclick = () => openChat(conv.otherId, otherName);
-      dmBody.appendChild(item);
+  const unsubGc = onSnapshot(query(collection(db, "gchats"), where("members", "array-contains", currentUser.uid)), (snap) => {
+    if (myToken !== dmListToken) return;
+    gcItems = snap.docs.map(d => {
+      const g = d.data();
+      const time = g.lastAt?.toMillis?.() || g.createdAt?.toMillis?.() || Date.now();
+      return {
+        kind: "gc", id: d.id, title: g.name || "Group chat", time,
+        snippet: g.lastText ? `${g.lastBy ? g.lastBy + ": " : ""}${g.lastText}` : "No messages yet"
+      };
     });
+    paint();
+  }, () => { if (myToken === dmListToken) { gcItems = []; paint(); } });
+
+  dmListUnsub = () => { unsubDm(); unsubGc(); };
+}
+
+// ---------- Group chats ----------
+const GC_MAX = 8; // people in one group chat, including you
+const gcUserCache = new Map();
+async function gcUserInfo(uid) {
+  if (gcUserCache.has(uid)) return gcUserCache.get(uid);
+  let v = { id: uid };
+  try { const sn = await getDoc(doc(db, "users", uid)); v = { id: uid, ...(sn.data() || {}) }; } catch (e) {}
+  gcUserCache.set(uid, v);
+  return v;
+}
+async function notifyChat(recipientId, type, snippet, chatId) {
+  if (!currentUser || !recipientId || recipientId === currentUser.uid) return;
+  try {
+    await addDoc(collection(db, "notifications"), {
+      recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+      type, snippet: snippet || "", chatId, timestamp: serverTimestamp(), read: false
+    });
+  } catch (e) { /* blocked or offline: ignore */ }
+}
+async function markGcRead(chatId) {
+  try {
+    const sn = await getDocs(query(collection(db, "notifications"), where("recipientId", "==", currentUser.uid), where("read", "==", false)));
+    sn.docs.filter(d => d.data().type === "gchat" && d.data().chatId === chatId)
+      .forEach(d => updateDoc(doc(db, "notifications", d.id), { read: true }).catch(() => {}));
+  } catch (e) {}
+}
+
+function openGroupChat(chatId) {
+  if (!currentUser) return;
+  stopDrawerListeners();
+  activeGroupChat = { id: chatId, name: "Group chat", ownerId: null, members: [] };
+  markGcRead(chatId);
+
+  document.getElementById("dmTargetName").textContent = "💬 Direct Messages";
+  document.getElementById("dmTabChatName").textContent = "👥 Group chat";
+  document.getElementById("dmTabs").style.display = "flex";
+  document.getElementById("gcInfoBtn").style.display = "inline-flex";
+  document.getElementById("clearNotifsBtn").style.display = "none";
+  document.getElementById("dmFooter").style.display = "flex";
+  const dmBody = document.getElementById("dmBody");
+  dmBody.innerHTML = "<p style='font-size:12px; color:#666;'>Loading messages...</p>";
+  document.getElementById("dmDrawer").classList.add("open");
+
+  const unsubChat = onSnapshot(doc(db, "gchats", chatId), snap => {
+    if (!activeGroupChat || activeGroupChat.id !== chatId) return;
+    if (!snap.exists()) { toast("This group chat was deleted."); openDmsDrawer(); return; }
+    const g = snap.data();
+    if (!g.members.includes(currentUser.uid)) { toast("You're no longer in this chat."); openDmsDrawer(); return; }
+    activeGroupChat = { id: chatId, name: g.name, ownerId: g.ownerId, members: g.members };
+    document.getElementById("dmTabChatName").textContent = "👥 " + g.name;
+    if (document.getElementById("gcInfoModal").classList.contains("open")) renderGcInfo();
+  }, () => { toast("You can't open this chat."); openDmsDrawer(); });
+
+  const mq = query(collection(db, "gchats", chatId, "messages"), orderBy("timestamp", "desc"), limit(200));
+  const unsubMsgs = onSnapshot(mq, snap => {
+    if (!activeGroupChat || activeGroupChat.id !== chatId) return;
+    const msgs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(m => !blockedIds.has(m.senderId)).reverse();
+    if (snap.docChanges().some(c => c.type === "added" && c.doc.data().senderId !== currentUser.uid)) markGcRead(chatId);
+
+    dmBody.innerHTML = "";
+    if (!msgs.length) dmBody.innerHTML = "<p style='font-size:12px; color:#666;'>No messages yet — say hi 👋</p>";
+    msgs.forEach(m => {
+      const mine = m.senderId === currentUser.uid;
+      const bubble = document.createElement("div");
+      bubble.className = `dm-bubble ${mine ? "sent" : "received"}`;
+      bubble.innerHTML = `
+        ${mine ? "" : `<div class="gc-sender">${esc(m.senderName || "User")}</div>`}
+        ${m.text ? `<div>${linkify(esc(m.text))}</div>` : ""}${sharedCard(m.sharedPost)}
+        <div class="dm-time">${m.timestamp ? formatDate(m.timestamp) : "Just now"}</div>
+      `;
+      dmBody.appendChild(bubble);
+    });
+    dmBody.scrollTop = dmBody.scrollHeight;
+  }, () => {});
+
+  dmUnsubscribe = () => { unsubChat(); unsubMsgs(); };
+}
+
+async function sendGroupChatMessage() {
+  const input = document.getElementById("dmInput");
+  const g = activeGroupChat;
+  const text = input.value.trim().slice(0, 1000);
+  if (!text || !g || !currentUser) return;
+  input.value = "";
+  const name = currentUser.displayName || currentUser.email;
+  try {
+    await addDoc(collection(db, "gchats", g.id, "messages"), {
+      senderId: currentUser.uid, senderName: name, text, timestamp: serverTimestamp()
+    });
+  } catch (err) {
+    input.value = text;
+    return toast("Message couldn't be sent.");
+  }
+  updateDoc(doc(db, "gchats", g.id), { lastText: text.slice(0, 80), lastBy: name, lastAt: serverTimestamp() }).catch(() => {});
+  g.members.filter(id => id !== currentUser.uid)
+    .forEach(id => notifyChat(id, "gchat", `${g.name}: ${text.slice(0, 100)}`, g.id));
+}
+
+// --- create a group chat ---
+const gcSel = new Map(); // uid -> user
+let gcNewTimer;
+function renderGcSel() {
+  const chips = document.getElementById("gcNewChips");
+  chips.innerHTML = "";
+  gcSel.forEach((u, id) => {
+    const c = document.createElement("span");
+    c.className = "gc-chip"; c.title = "Remove";
+    c.textContent = (u.displayName || u.handle || "User") + " ✕";
+    c.onclick = () => { gcSel.delete(id); renderGcSel(); refreshGcPick(); };
+    chips.appendChild(c);
+  });
+  document.getElementById("gcNewCount").textContent = `${gcSel.size} of ${GC_MAX - 1} people added`;
+}
+let gcPickUsers = [];
+function renderGcPick(users) {
+  gcPickUsers = users;
+  const list = document.getElementById("gcNewList");
+  list.innerHTML = "";
+  users = users.filter(u => u.id !== currentUser.uid && !blockedIds.has(u.id));
+  if (!users.length) { list.innerHTML = "<p style='font-size:13px; opacity:.7;'>No one to show yet. Search a @handle above.</p>"; return; }
+  users.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "send-row";
+    row.innerHTML = `<img class="profile-pic" style="width:32px;height:32px" src="${esc(avatarSrc(u.photoURL, u.displayName))}" alt="${esc(u.displayName || "User")}"><div class="grow"><strong>${esc(u.displayName || "User")}</strong> <small>${u.handle ? "@" + esc(u.handle) : ""}</small></div>`;
+    const b = document.createElement("button");
+    b.className = "btn btn-sm";
+    const sync = () => { b.textContent = gcSel.has(u.id) ? "Added ✓" : "Add"; };
+    sync();
+    b.onclick = () => {
+      if (gcSel.has(u.id)) gcSel.delete(u.id);
+      else if (gcSel.size >= GC_MAX - 1) return toast(`Group chats hold up to ${GC_MAX} people.`);
+      else gcSel.set(u.id, u);
+      sync(); renderGcSel();
+    };
+    row.appendChild(b);
+    list.appendChild(row);
   });
 }
+function refreshGcPick() { renderGcPick(gcPickUsers); }
+function openNewGroupChat() {
+  if (!currentUser) return;
+  gcSel.clear();
+  document.getElementById("gcNewName").value = "";
+  document.getElementById("gcNewSearch").value = "";
+  renderGcSel();
+  const list = document.getElementById("gcNewList");
+  list.innerHTML = "<p style='font-size:13px;'>Loading…</p>";
+  document.getElementById("gcNewModal").classList.add("open");
+  shareSuggestions().then(renderGcPick).catch(() => { list.innerHTML = "<p style='font-size:13px; opacity:.7;'>Couldn't load people. Search a @handle above.</p>"; });
+}
+document.getElementById("gcNewSearch").addEventListener("input", e => {
+  clearTimeout(gcNewTimer);
+  const v = e.target.value.trim().replace(/^@/, "");
+  gcNewTimer = setTimeout(async () => {
+    try { renderGcPick(v ? await findHandles(v) : await shareSuggestions()); } catch (err) {}
+  }, 250);
+});
+document.getElementById("gcCreateGo").onclick = async () => {
+  if (!currentUser) return;
+  const name = document.getElementById("gcNewName").value.trim().slice(0, 40);
+  if (!name) return toast("Give the chat a name.");
+  if (gcSel.size < 1) return toast("Add at least one person.");
+  const me = currentUser.uid;
+  const members = [me, ...gcSel.keys()];
+  const btn = document.getElementById("gcCreateGo");
+  btn.disabled = true;
+  try {
+    const ref = await addDoc(collection(db, "gchats"), {
+      name, ownerId: me, members, createdAt: serverTimestamp(), lastText: "", lastBy: "", lastAt: serverTimestamp()
+    });
+    document.getElementById("gcNewModal").classList.remove("open");
+    members.filter(id => id !== me).forEach(id => notifyChat(id, "gchat_add", name, ref.id));
+    openGroupChat(ref.id);
+  } catch (err) {
+    toast("Couldn't create the chat. Someone may have blocked you.");
+  }
+  btn.disabled = false;
+};
+
+// --- members / settings ---
+document.getElementById("gcInfoBtn").onclick = () => {
+  if (!activeGroupChat) return;
+  document.getElementById("gcAddSearch").value = "";
+  document.getElementById("gcAddList").innerHTML = "";
+  document.getElementById("gcInfoModal").classList.add("open");
+  renderGcInfo();
+};
+async function renderGcInfo() {
+  const g = activeGroupChat;
+  if (!g) return;
+  const isOwner = g.ownerId === currentUser.uid;
+  document.getElementById("gcInfoTitle").textContent = "👥 " + g.name;
+  document.getElementById("gcRenameRow").style.display = isOwner ? "flex" : "none";
+  if (isOwner && document.activeElement !== document.getElementById("gcRenameInput")) document.getElementById("gcRenameInput").value = g.name;
+  document.getElementById("gcAddSec").style.display = isOwner && g.members.length < GC_MAX ? "flex" : "none";
+  document.getElementById("gcLeaveBtn").style.display = isOwner ? "none" : "inline-block";
+  document.getElementById("gcDeleteBtn").style.display = isOwner ? "inline-block" : "none";
+
+  const list = document.getElementById("gcMemberList");
+  const users = await Promise.all(g.members.map(gcUserInfo));
+  if (activeGroupChat !== g && (!activeGroupChat || activeGroupChat.id !== g.id)) return;
+  list.innerHTML = `<p class="gc-note">${g.members.length} of ${GC_MAX} people</p>`;
+  users.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "send-row";
+    row.innerHTML = `<img class="profile-pic" style="width:32px;height:32px" src="${esc(avatarSrc(u.photoURL, u.displayName))}" alt="${esc(u.displayName || "User")}"><div class="grow"><strong>${esc(u.displayName || "User")}</strong> <small>${u.id === g.ownerId ? "owner" : (u.handle ? "@" + esc(u.handle) : "")}</small></div>`;
+    if (isOwner && u.id !== currentUser.uid) {
+      const b = document.createElement("button");
+      b.className = "btn btn-sm btn-danger"; b.textContent = "Remove";
+      b.onclick = async () => {
+        b.disabled = true;
+        try { await updateDoc(doc(db, "gchats", g.id), { members: g.members.filter(x => x !== u.id) }); }
+        catch (e) { b.disabled = false; toast("Couldn't remove them."); }
+      };
+      row.appendChild(b);
+    }
+    list.appendChild(row);
+  });
+}
+document.getElementById("gcRenameBtn").onclick = async () => {
+  const g = activeGroupChat;
+  const name = document.getElementById("gcRenameInput").value.trim().slice(0, 40);
+  if (!g || !name) return toast("Name can't be empty.");
+  try { await updateDoc(doc(db, "gchats", g.id), { name }); toast("Renamed ✓"); }
+  catch (e) { toast("Couldn't rename."); }
+};
+let gcAddTimer;
+async function renderGcAdd(users) {
+  const g = activeGroupChat;
+  const list = document.getElementById("gcAddList");
+  list.innerHTML = "";
+  if (!g) return;
+  users = users.filter(u => u.id !== currentUser.uid && !blockedIds.has(u.id) && !g.members.includes(u.id));
+  if (!users.length) { list.innerHTML = "<p style='font-size:13px; opacity:.7;'>No one to add. Search a @handle.</p>"; return; }
+  users.forEach(u => {
+    const row = document.createElement("div");
+    row.className = "send-row";
+    row.innerHTML = `<img class="profile-pic" style="width:32px;height:32px" src="${esc(avatarSrc(u.photoURL, u.displayName))}" alt="${esc(u.displayName || "User")}"><div class="grow"><strong>${esc(u.displayName || "User")}</strong> <small>${u.handle ? "@" + esc(u.handle) : ""}</small></div>`;
+    const b = document.createElement("button");
+    b.className = "btn btn-sm"; b.textContent = "Add";
+    b.onclick = async () => {
+      const cur = activeGroupChat;
+      if (!cur || cur.members.length >= GC_MAX) return toast(`Group chats hold up to ${GC_MAX} people.`);
+      b.disabled = true;
+      try {
+        await updateDoc(doc(db, "gchats", cur.id), { members: [...cur.members, u.id] });
+        notifyChat(u.id, "gchat_add", cur.name, cur.id);
+        row.remove();
+      } catch (e) { b.disabled = false; toast("Couldn't add them. They may have blocked you."); }
+    };
+    row.appendChild(b);
+    list.appendChild(row);
+  });
+}
+document.getElementById("gcAddSearch").addEventListener("input", e => {
+  clearTimeout(gcAddTimer);
+  const v = e.target.value.trim().replace(/^@/, "");
+  gcAddTimer = setTimeout(async () => {
+    try { renderGcAdd(v ? await findHandles(v) : await shareSuggestions()); } catch (err) {}
+  }, 250);
+});
+document.getElementById("gcAddSearch").addEventListener("focus", async () => {
+  if (!document.getElementById("gcAddList").children.length) { try { renderGcAdd(await shareSuggestions()); } catch (e) {} }
+});
+document.getElementById("gcLeaveBtn").onclick = async () => {
+  const g = activeGroupChat;
+  if (!g || !confirm(`Leave “${g.name}”?`)) return;
+  try {
+    await updateDoc(doc(db, "gchats", g.id), { members: g.members.filter(x => x !== currentUser.uid) });
+    document.getElementById("gcInfoModal").classList.remove("open");
+    openDmsDrawer();
+  } catch (e) { toast("Couldn't leave the chat."); }
+};
+document.getElementById("gcDeleteBtn").onclick = async () => {
+  const g = activeGroupChat;
+  if (!g || g.ownerId !== currentUser.uid || !confirm(`Delete “${g.name}” for everyone? This can't be undone.`)) return;
+  try {
+    // messages first (the rules look up the chat to authorise them), then the chat itself
+    const sn = await getDocs(collection(db, "gchats", g.id, "messages"));
+    await Promise.all(sn.docs.map(d => deleteDoc(d.ref)));
+    await deleteDoc(doc(db, "gchats", g.id));
+    document.getElementById("gcInfoModal").classList.remove("open");
+    openDmsDrawer();
+  } catch (e) { toast("Couldn't delete the chat."); }
+};
 
 // Tab controls: "Chats" tab / closing the chat tab both go back to the list
 document.getElementById("dmTabList").onclick = openDmsDrawer;
@@ -2446,7 +2803,7 @@ function listenForNotifications() {
   notifFirst = true;
   const q = query(collection(db, "notifications"), where("recipientId", "==", currentUser.uid), where("read", "==", false));
   badgeUnsub = onSnapshot(q, (snapshot) => {
-    const dms = snapshot.docs.filter(d => d.data().type === "dm").length;
+    const dms = snapshot.docs.filter(d => d.data().type === "dm" || d.data().type === "gchat").length;
     setBadge("notifBadge", snapshot.size - dms);
     setBadge("dmBadge", dms);
     updateAppBadge(snapshot.size);
@@ -2454,7 +2811,7 @@ function listenForNotifications() {
       snapshot.docChanges().filter(c => c.type === "added").forEach(c => {
         const n = c.doc.data();
         if (blockedIds.has(n.senderId)) return;
-        showLocalNotif(n.type === "dm" ? `New message from ${n.senderName}` : `Qlix: ${n.senderName} (${n.type})`, n.snippet || "", n.type === "dm" ? "dm-" + n.senderId : "");
+        showLocalNotif(n.type === "dm" ? `New message from ${n.senderName}` : n.type === "gchat" ? `${n.senderName} in a group chat` : `Qlix: ${n.senderName} (${n.type})`, n.snippet || "", n.type === "dm" ? "dm-" + n.senderId : n.type === "gchat" ? "gchat-" + n.chatId : "");
       });
     }
     notifFirst = false;
