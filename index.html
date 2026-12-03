@@ -1018,6 +1018,30 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
       <h4>Account</h4>
       <button class="btn btn-danger" id="signOutBtn" style="align-self:flex-start;">Sign Out</button>
     </div>
+    <div class="set-sec" id="acctSec">
+      <h4>Sign-in methods</h4>
+      <p style="font-size:12px; opacity:.75; margin:0;">Add a second way to log in so you can still get in if you lose one.</p>
+      <div id="acctMethods"></div>
+      <div class="status-msg" id="acctMsg" role="status"></div>
+    </div>
+    <div class="set-sec" id="acctReauthSec">
+      <h4>Confirm it's you</h4>
+      <p style="font-size:12px; opacity:.75; margin:0;" id="acctReauthHelp">Enter your current password to change your email, password or sign-in methods.</p>
+      <input type="password" id="acctCurPw" placeholder="Current password" autocomplete="current-password">
+    </div>
+    <div class="set-sec" id="acctEmailSec">
+      <h4>Change email</h4>
+      <div class="set-row"><span>Current</span><strong id="acctCurEmail" style="word-break:break-all;"></strong></div>
+      <input type="email" id="acctNewEmail" placeholder="New email address" autocomplete="email">
+      <button class="btn btn-sm primary" id="acctEmailBtn" style="align-self:flex-start; background:#547538; color:#fff;">Send verification to new email</button>
+      <p style="font-size:11px; opacity:.7; margin:0;">Your email changes after you click the link we send to the new address.</p>
+    </div>
+    <div class="set-sec" id="acctPwSec">
+      <h4 id="acctPwTitle">Change password</h4>
+      <input type="password" id="acctNewPw" placeholder="New password (at least 6 characters)" autocomplete="new-password">
+      <input type="password" id="acctNewPw2" placeholder="Repeat new password" autocomplete="new-password">
+      <button class="btn btn-sm primary" id="acctPwBtn" style="align-self:flex-start; background:#547538; color:#fff;">Update password</button>
+    </div>
     <div class="set-sec" id="installSec" style="display:none;">
       <h4>Install app</h4>
       <div id="installHelp" style="font-size:13px; opacity:.8;"></div>
@@ -1138,6 +1162,7 @@ import {
   getFirestore, collection, addDoc, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
+import { updatePassword, verifyBeforeUpdateEmail, linkWithPopup, linkWithCredential, unlink } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { orderBy, limit, startAfter, getCountFromServer, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
@@ -1161,9 +1186,9 @@ const googleProvider = new GoogleAuthProvider();
 // ================================================================
 const APP_INFO = {
   name: "Qlix 2",
-  version: "1.10",
+  version: "1.11",
   notes: [
-    "Post authors can now change a post's collaborators after publishing: use \u22EF > Edit collaborators"
+    "Settings now lets you change your email and password, and add or remove a second sign-in method (Google or email/password)"
   ]
 };
 
@@ -2460,6 +2485,7 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     const userData = userSnap.data() || {};
+    if (user.email && userData.email !== user.email) { userData.email = user.email; updateDoc(doc(db, "users", user.uid), { email: user.email }).catch(() => {}); }
     
     document.getElementById("userPic").src = avatarSrc(userData.photoURL || user.photoURL, userData.displayName || user.email);
     document.getElementById("userName").textContent = userData.displayName || user.email;
@@ -3625,7 +3651,7 @@ async function deleteMyAccount() {
   if (!confirm("Delete your account? This permanently removes your profile and posts.")) return;
   if (prompt("Type DELETE to confirm") !== "DELETE") return;
   try {
-    if (currentUser.providerData[0]?.providerId === "password") {
+    if (currentUser.providerData.some(p => p.providerId === "password")) {
       const pw = prompt("Enter your password to confirm:");
       if (!pw) return;
       await reauthenticateWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, pw));
@@ -3972,7 +3998,131 @@ document.getElementById("settingsBtn").onclick = () => {
   renderMuted();
   renderBlocked();
   renderAbout();
+  renderAccount();
   document.getElementById("settingsModal").classList.add("open");
+};
+
+// ================= Account security (change email / password, link sign-in methods) =================
+const acctEl = id => document.getElementById(id);
+const acctHas = pid => !!(currentUser && currentUser.providerData.some(p => p.providerId === pid));
+function acctMsg(text, ok) { const m = acctEl("acctMsg"); m.textContent = text || ""; m.className = "status-msg" + (text ? (ok ? " success" : " error") : ""); }
+function acctErr(err) {
+  const c = err && err.code || "";
+  const map = {
+    "auth/wrong-password": "Wrong current password.",
+    "auth/invalid-credential": "Wrong current password.",
+    "auth/invalid-login-credentials": "Wrong current password.",
+    "auth/weak-password": "New password must be at least 6 characters.",
+    "auth/email-already-in-use": "That email is already used by another account.",
+    "auth/invalid-email": "That email address doesn't look valid.",
+    "auth/credential-already-in-use": "That Google account is already linked to a different Qlix account.",
+    "auth/provider-already-linked": "That sign-in method is already added.",
+    "auth/popup-closed-by-user": "The Google window was closed before finishing.",
+    "auth/cancelled-popup-request": "The Google window was closed before finishing.",
+    "auth/popup-blocked": "Your browser blocked the Google popup. Allow popups and try again.",
+    "auth/too-many-requests": "Too many attempts. Try again in a bit.",
+    "auth/requires-recent-login": "For security, please sign out, sign back in, and try again.",
+    "auth/operation-not-allowed": "This isn't enabled for the project yet (check Firebase > Authentication > Sign-in method)."
+  };
+  return map[c] || (err && err.message) || "Something went wrong.";
+}
+// Re-confirm identity: current password if the account has one, otherwise a Google popup.
+async function acctReauth() {
+  if (acctHas("password")) {
+    const pw = acctEl("acctCurPw").value;
+    if (!pw) throw { code: "auth/wrong-password" };
+    await reauthenticateWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, pw));
+  } else if (acctHas("google.com")) {
+    await reauthenticateWithPopup(currentUser, googleProvider);
+  }
+}
+function renderAccount() {
+  if (!currentUser) return;
+  const hasPw = acctHas("password"), hasG = acctHas("google.com");
+  const n = currentUser.providerData.length;
+  acctMsg("");
+  ["acctCurPw", "acctNewEmail", "acctNewPw", "acctNewPw2"].forEach(id => acctEl(id).value = "");
+  acctEl("acctCurEmail").textContent = currentUser.email || "(none)";
+  const box = acctEl("acctMethods");
+  box.innerHTML = "";
+  const row = (label, on, addFn, addLabel, removeFn) => {
+    const d = document.createElement("div");
+    d.className = "set-row";
+    d.innerHTML = `<span>${label} ${on ? "✅" : ""}</span>`;
+    const b = document.createElement("button");
+    b.className = "btn btn-sm" + (on ? "" : " primary");
+    b.style.cssText = on ? "background:#eee; color:#1a1a1a;" : "background:#547538; color:#fff;";
+    if (on) {
+      b.textContent = "Remove";
+      b.disabled = n < 2;
+      b.title = n < 2 ? "Add another sign-in method first" : "";
+      if (n < 2) b.style.opacity = ".5";
+      b.onclick = removeFn;
+    } else { b.textContent = addLabel; b.onclick = addFn; }
+    d.appendChild(b); box.appendChild(d);
+  };
+  row("Email &amp; password", hasPw, () => { acctEl("acctNewPw").focus(); acctMsg("Enter a password below, then press “Add password”.", true); }, "Add", () => acctUnlink("password"));
+  row("Google", hasG, acctLinkGoogle, "Link Google", () => acctUnlink("google.com"));
+  // sections
+  acctEl("acctReauthSec").style.display = (hasPw || hasG) ? "flex" : "none";
+  acctEl("acctCurPw").style.display = hasPw ? "" : "none";
+  acctEl("acctReauthHelp").textContent = hasPw
+    ? "Enter your current password to change your email, password or sign-in methods."
+    : "You'll be asked to confirm with Google when you make a change.";
+  acctEl("acctEmailSec").style.display = hasPw ? "flex" : "none"; // email change applies to the email/password login
+  acctEl("acctPwTitle").textContent = hasPw ? "Change password" : "Add a password";
+  acctEl("acctPwBtn").textContent = hasPw ? "Update password" : "Add password";
+}
+async function acctLinkGoogle() {
+  try {
+    if (acctHas("password")) await acctReauth();
+    await linkWithPopup(currentUser, googleProvider);
+    await currentUser.reload();
+    renderAccount(); acctMsg("Google linked. You can now sign in with Google too.", true);
+  } catch (err) { acctMsg(acctErr(err)); }
+}
+async function acctUnlink(pid) {
+  if (currentUser.providerData.length < 2) return acctMsg("Keep at least one way to sign in.");
+  if (!confirm("Remove this sign-in method?")) return;
+  try {
+    await acctReauth();
+    await unlink(currentUser, pid);
+    await currentUser.reload();
+    renderAccount(); acctMsg("Sign-in method removed.", true);
+  } catch (err) { acctMsg(acctErr(err)); }
+}
+acctEl("acctPwBtn").onclick = async () => {
+  if (!currentUser) return;
+  const a = acctEl("acctNewPw").value, b = acctEl("acctNewPw2").value;
+  if (a.length < 6) return acctMsg("New password must be at least 6 characters.");
+  if (a !== b) return acctMsg("The two passwords don't match.");
+  try {
+    if (acctHas("password")) {
+      await acctReauth();
+      await updatePassword(currentUser, a);
+      acctMsg("Password updated.", true);
+    } else {
+      if (!currentUser.email) return acctMsg("Your account has no email to attach a password to.");
+      await acctReauth(); // Google popup
+      await linkWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, a));
+      await currentUser.reload();
+      renderAccount(); acctMsg("Password added. You can now sign in with email and password too.", true);
+      return;
+    }
+    ["acctCurPw", "acctNewPw", "acctNewPw2"].forEach(id => acctEl(id).value = "");
+  } catch (err) { acctMsg(acctErr(err)); }
+};
+acctEl("acctEmailBtn").onclick = async () => {
+  if (!currentUser) return;
+  const e = acctEl("acctNewEmail").value.trim();
+  if (!e) return acctMsg("Enter the new email address.");
+  if (e.toLowerCase() === (currentUser.email || "").toLowerCase()) return acctMsg("That's already your email.");
+  try {
+    await acctReauth();
+    await verifyBeforeUpdateEmail(currentUser, e);
+    acctEl("acctNewEmail").value = "";
+    acctMsg("Verification link sent to " + e + ". Your email changes once you open it.", true);
+  } catch (err) { acctMsg(acctErr(err)); }
 };
 
 // ================= Groups =================
