@@ -31,3 +31,25 @@ self.addEventListener("fetch", e => {
       .catch(() => caches.match(req).then(hit => hit || (req.mode === "navigate" ? caches.match("index.html") : undefined)))
   );
 });
+
+// ---- Web Push: show incoming pushes and focus the app when a notification is clicked ----
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (wins.some(c => c.visibilityState === "visible")) return; // app is open on screen: the page already shows it
+    await self.registration.showNotification(d.title || "Qlix", {
+      body: d.body || "", icon: "icon-192.png", badge: "icon-192.png",
+      tag: d.tag || undefined, data: d.data || {}
+    });
+  })());
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (wins.length) return wins[0].focus();
+    return self.clients.openWindow(self.registration.scope);
+  })());
+});
