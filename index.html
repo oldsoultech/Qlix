@@ -1220,7 +1220,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { 
-  getFirestore, collection, addDoc, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc 
+  getFirestore, collection, addDoc as fbAddDoc, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 import { updatePassword, verifyBeforeUpdateEmail, linkWithPopup, linkWithCredential, unlink } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -2960,6 +2960,47 @@ document.getElementById("gcDeleteBtn").onclick = async () => {
 document.getElementById("dmTabList").onclick = openDmsDrawer;
 document.getElementById("dmTabChatClose").onclick = openDmsDrawer;
 
+// ---- Web Push (free: Cloudflare Worker + standard Web Push, no Firebase Functions) ----
+const PUSH_URL = "https://qlix-push.YOUR-SUBDOMAIN.workers.dev"; // set after deploying the worker
+const VAPID_PUBLIC = "PASTE_VAPID_PUBLIC_KEY_HERE";               // from worker/gen-vapid.mjs
+const tauriApp = window.__TAURI__ || null; // desktop shell: native notifications instead of web push
+let pushActive = false;
+async function pushCall(path, body) {
+  if (!currentUser || PUSH_URL.includes("YOUR-SUBDOMAIN")) return null;
+  const token = await currentUser.getIdToken();
+  return fetch(PUSH_URL + path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify(body) });
+}
+const b64uToBytes = b => Uint8Array.from(atob(b.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(b.length / 4) * 4, "=")), c => c.charCodeAt(0));
+async function enablePush() {
+  try {
+    if (tauriApp || !currentUser || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (!("Notification" in window) || Notification.permission !== "granted" || VAPID_PUBLIC.startsWith("PASTE")) return;
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(VAPID_PUBLIC) });
+    pushActive = true;
+    const key = currentUser.uid + "|" + sub.endpoint;
+    if (localStorage.getItem("qlixPushSub") !== key) { // only tell the worker when something changed
+      const r = await pushCall("/subscribe", { subscription: sub.toJSON() });
+      if (r && r.ok) localStorage.setItem("qlixPushSub", key);
+    }
+  } catch (e) { /* push unavailable: in-page alerts still work */ }
+}
+function pushForNotification(n) {
+  if (!n || !n.recipientId || n.recipientId === (currentUser && currentUser.uid)) return;
+  pushCall("/push", { to: n.recipientId, type: n.type, snippet: String(n.snippet || "").slice(0, 120), postId: n.postId || null, chatId: n.chatId || null }).catch(() => {});
+}
+async function addDoc(ref, data) { // same as Firestore addDoc, plus a push for every notification written
+  const r = await fbAddDoc(ref, data);
+  if (ref && ref.path === "notifications") pushForNotification(data);
+  return r;
+}
+async function desktopNotify(title, body) {
+  try {
+    const n = tauriApp.notification;
+    if (!(await n.isPermissionGranted())) { if ((await n.requestPermission()) !== "granted") return; }
+    n.sendNotification({ title, body });
+  } catch (e) {}
+}
 // Notifications Badge Listener
 let badgeUnsub = null;
 function setBadge(id, n) {
@@ -2975,6 +3016,7 @@ function updateAppBadge(n) {
   } catch (e) {}
 }
 async function showLocalNotif(title, body, tag) {
+  if (tauriApp) return desktopNotify(title, body);
   const opts = { body: body || "", icon: "icon-192.png", badge: "icon-192.png" };
   if (tag) opts.tag = tag;
   try { // installed apps and Android only allow notifications through the service worker
@@ -2993,7 +3035,7 @@ function listenForNotifications() {
     setBadge("notifBadge", snapshot.size - dms);
     setBadge("dmBadge", dms);
     updateAppBadge(snapshot.size);
-    if (!notifFirst && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+    if (!notifFirst && !pushActive && (tauriApp || ("Notification" in window && Notification.permission === "granted")) && document.hidden) {
       snapshot.docChanges().filter(c => c.type === "added").forEach(c => {
         const n = c.doc.data();
         if (blockedIds.has(n.senderId)) return;
@@ -3046,6 +3088,7 @@ onAuthStateChanged(auth, async (user) => {
     dmTabBtn.style.display = "inline-block";
 
     listenForNotifications();
+    enablePush();
     listenForBlocks();
     listenForMutes();
     loadScheduled();
@@ -3790,7 +3833,7 @@ function maybeNotifPrompt() {
 function notifAsked() { try { localStorage.setItem("qlixNotifAsked", "1"); } catch {} notifBanner.style.display = "none"; }
 document.getElementById("notifBannerYes").onclick = async () => {
   notifAsked();
-  try { if ((await Notification.requestPermission()) === "granted") toast("Notifications on 🔔"); } catch (e) {}
+  try { if ((await Notification.requestPermission()) === "granted") { toast("Notifications on 🔔"); enablePush(); } } catch (e) {}
 };
 document.getElementById("notifBannerNo").onclick = notifAsked;
 
@@ -4287,7 +4330,7 @@ setInterval(loadTrending, 5 * 60 * 1000);
 
 // Notifications permission (desktop alerts while the tab/app is in the background)
 ["notifTabBtn", "dmTabBtn"].forEach(id => document.getElementById(id).addEventListener("click", () => {
-  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  if ("Notification" in window && Notification.permission === "default") Promise.resolve(Notification.requestPermission()).then(enablePush);
 }));
 
 // Offline bar + service worker (installable app)
