@@ -1087,11 +1087,10 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
   </div></div></div>
 
 
-<!-- New group chat -->
+<!-- New chat -->
 <div class="modal-overlay" id="gcNewModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:34px;">
-    <h3 style="margin:0;">👥 New group chat</h3>
-    <input type="text" id="gcNewName" maxlength="40" placeholder="Group chat name" aria-label="Group chat name">
+    <h3 style="margin:0;">💬 New chat</h3>
     <div class="gc-chips" id="gcNewChips"></div>
     <p class="gc-note" id="gcNewCount"></p>
     <input type="text" id="gcNewSearch" placeholder="Search a @handle…" autocomplete="off" aria-label="Search people">
@@ -2414,7 +2413,7 @@ function openDmsDrawer() {
     const newBtn = document.createElement("button");
     newBtn.className = "btn btn-sm primary";
     newBtn.style.cssText = "align-self:flex-start; background:#547538; color:#fff;";
-    newBtn.textContent = "＋ New group chat";
+    newBtn.textContent = "＋ Add chat";
     newBtn.onclick = openNewGroupChat;
     dmBody.appendChild(newBtn);
 
@@ -2627,7 +2626,6 @@ function refreshGcPick() { renderGcPick(gcPickUsers); }
 function openNewGroupChat() {
   if (!currentUser) return;
   gcSel.clear();
-  document.getElementById("gcNewName").value = "";
   document.getElementById("gcNewSearch").value = "";
   renderGcSel();
   const list = document.getElementById("gcNewList");
@@ -2644,8 +2642,7 @@ document.getElementById("gcNewSearch").addEventListener("input", e => {
 });
 document.getElementById("gcCreateGo").onclick = async () => {
   if (!currentUser) return;
-  const name = document.getElementById("gcNewName").value.trim().slice(0, 40);
-  if (!name) return toast("Give the chat a name.");
+  const name = "Chat";
   if (gcSel.size < 1) return toast("Add at least one person.");
   const me = currentUser.uid;
   const members = [me, ...gcSel.keys()];
@@ -2653,7 +2650,7 @@ document.getElementById("gcCreateGo").onclick = async () => {
   btn.disabled = true;
   try {
     const ref = await addDoc(collection(db, "gchats"), {
-      name, ownerId: me, members, createdAt: serverTimestamp(), lastText: "", lastBy: "", lastAt: serverTimestamp()
+      ownerId: me, members, createdAt: serverTimestamp(), lastText: "", lastBy: "", lastAt: serverTimestamp()
     });
     document.getElementById("gcNewModal").classList.remove("open");
     members.filter(id => id !== me).forEach(id => notifyChat(id, "gchat_add", name, ref.id));
