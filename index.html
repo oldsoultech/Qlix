@@ -256,6 +256,18 @@ body.dark .gc-chip{ background:rgba(255,255,255,.12); }
 .profile-stats div { display: flex; flex-direction: column; }
 .profile-stats span { font-size: 11px; color: #666; font-weight: normal; }
 .profile-bio { font-size: 13px; color: #555; margin: 4px 0 10px; line-height: 1.4; white-space: pre-line; }
+.now-playing { display:none; align-items:center; gap:10px; text-align:left; background:rgba(0,0,0,0.06); border-radius:12px; padding:8px 10px; margin:0 0 10px; text-decoration:none; color:inherit; }
+.now-playing.show { display:flex; }
+.now-playing img { width:40px; height:40px; border-radius:6px; object-fit:cover; background:#ccc; flex:none; }
+.now-playing .np-meta { min-width:0; display:flex; flex-direction:column; gap:1px; }
+.now-playing .np-label { font-size:10px; color:#666; display:flex; align-items:center; gap:5px; }
+.now-playing .np-live { width:7px; height:7px; border-radius:50%; background:#d51007; animation:npPulse 1.4s infinite; }
+@keyframes npPulse { 50% { opacity:.3; } }
+@media (prefers-reduced-motion: reduce) { .now-playing .np-live { animation:none; } }
+.now-playing .np-title { font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.now-playing .np-artist { font-size:12px; color:#555; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.dark .now-playing { background:rgba(255,255,255,0.08); }
+body.dark .now-playing .np-label, body.dark .now-playing .np-artist { color:#ccc; }
 .close-modal {
   position: absolute; top: 10px; right: 12px; background: rgba(0,0,0,0.4);
   border: none; color: white; border-radius: 50%; width: 26px; height: 26px; cursor: pointer; z-index: 2;
@@ -912,6 +924,7 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
       </div>
 
       <div class="profile-bio" id="modalProfileBio">No bio added yet.</div>
+      <a class="now-playing" id="modalNowPlaying" target="_blank" rel="noopener noreferrer"></a>
 
       <!-- Action Buttons -->
       <div style="display:flex; gap:8px; width:100%;">
@@ -954,6 +967,9 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 
         <label>Bio</label>
         <textarea id="editBioInput" placeholder="Tell us about yourself..."></textarea>
+
+        <label>ListenBrainz username <small style="font-weight:normal;">(shows what you're listening to; leave blank to hide)</small></label>
+        <input type="text" id="editLbInput" placeholder="your ListenBrainz name or profile link" maxlength="120" autocapitalize="off" autocomplete="off">
 
         <label>Header Image URL</label>
         <input type="text" id="editHeaderInput" placeholder="https://example.com/banner.jpg">
@@ -1961,6 +1977,75 @@ async function fetchFeed(reset = true) {
   loadMoreBtn.style.display = paged ? "block" : "none";
 }
 
+// ---- ListenBrainz "now playing" (free, no API key) ----
+const LB_API = "https://api.listenbrainz.org/1/user/";
+let npTimer = null, npToken = 0;
+const npHttps = u => (typeof u === "string" && u.startsWith("https://")) ? u : "";
+const cleanLbName = v => String(v || "").trim().replace(/^.*listenbrainz\.org\/user\//i, "").replace(/[\/\\?#<>\u0000-\u001f]/g, "").trim().slice(0, 64);
+
+function npAgo(ts) {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
+  if (m < 2) return "just now";
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  if (h < 24) return h + "h ago";
+  return Math.round(h / 24) + "d ago";
+}
+
+async function fetchLbTrack(user) {
+  const base = LB_API + encodeURIComponent(user);
+  const pick = (j, live) => {
+    const l = j && j.payload && j.payload.listens && j.payload.listens[0];
+    if (!l || !l.track_metadata) return null;
+    const tm = l.track_metadata, info = tm.additional_info || {}, map = tm.mbid_mapping || {};
+    const rel = map.caa_release_mbid || map.release_mbid || info.release_mbid || "";
+    return {
+      title: tm.track_name || "", artist: tm.artist_name || "", live,
+      when: l.listened_at || 0,
+      img: /^[0-9a-f-]{36}$/i.test(rel) ? "https://coverartarchive.org/release/" + rel + "/front-250" : ""
+    };
+  };
+  const r1 = await fetch(base + "/playing-now");
+  if (r1.ok) {
+    const t = pick(await r1.json(), true);
+    if (t && t.title) return t;
+  }
+  const r2 = await fetch(base + "/listens?count=1");
+  if (!r2.ok) return null;
+  return pick(await r2.json(), false);
+}
+
+async function renderNowPlaying(user) {
+  const el = document.getElementById("modalNowPlaying");
+  const my = ++npToken;
+  clearInterval(npTimer); npTimer = null;
+  el.classList.remove("show"); el.innerHTML = "";
+  user = cleanLbName(user);
+  if (!user) return;
+  el.href = "https://listenbrainz.org/user/" + encodeURIComponent(user) + "/";
+  const paint = async () => {
+    try {
+      const t = await fetchLbTrack(user);
+      if (my !== npToken) return;               // a different profile was opened meanwhile
+      if (!t || !t.title) { el.classList.remove("show"); return; }
+      const label = t.live ? '<span class="np-live"></span>Listening now' : "Last played" + (t.when ? " " + esc(npAgo(t.when)) : "");
+      el.innerHTML =
+        `<img alt="" ${t.img ? `src="${esc(t.img)}"` : ""} loading="lazy">` +
+        `<span class="np-meta"><span class="np-label">${label}</span>` +
+        `<span class="np-title">${esc(t.title)}</span><span class="np-artist">${esc(t.artist)}</span></span>`;
+      const im = el.querySelector("img");
+      if (im) im.addEventListener("error", () => { im.style.visibility = "hidden"; });
+      el.classList.add("show");
+    } catch (e) { /* network/API hiccup: leave whatever is showing */ }
+  };
+  await paint();
+  if (my !== npToken) return;
+  npTimer = setInterval(() => {
+    if (!document.getElementById("profileModal").classList.contains("open")) { clearInterval(npTimer); npTimer = null; return; }
+    paint();
+  }, 45000);
+}
+
 // Open User Profile
 async function openUserProfile(authorId) {
   document.getElementById("editForm").style.display = "none";
@@ -1983,6 +2068,7 @@ async function openUserProfile(authorId) {
   shareBtn.textContent = currentUser && currentUser.uid === authorId ? "🔗 Share my profile" : "🔗 Copy profile link";
   shareBtn.onclick = () => copyLink(profileLink(authorId, userData.handle), name);
   document.getElementById("modalProfileBio").innerHTML = linkify(esc(bio));
+  renderNowPlaying(userData.listenbrainz || "");
   document.getElementById("modalHeaderBanner").style.backgroundImage = headerUrl ? `url(${JSON.stringify(headerUrl)})` : 'none';
   document.getElementById("userPostsTitle").textContent = `${name}'s Posts`;
 
@@ -2104,6 +2190,7 @@ async function openUserProfile(authorId) {
     document.getElementById("editNameInput").value = name;
     document.getElementById("editHandleInput").value = userData.handle || "";
     document.getElementById("editBioInput").value = userData.bio || "";
+    document.getElementById("editLbInput").value = userData.listenbrainz || "";
     document.getElementById("editHeaderInput").value = headerUrl;
   }
   document.getElementById("settingsBtn").style.display = currentUser && currentUser.uid === authorId ? "block" : "none";
@@ -3409,6 +3496,7 @@ document.getElementById("saveProfileBtn").onclick = async () => {
   const newName = document.getElementById("editNameInput").value.trim();
   const newHandle = document.getElementById("editHandleInput").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
   const newBio = document.getElementById("editBioInput").value.trim();
+  const newLb = cleanLbName(document.getElementById("editLbInput").value);
   const newHeader = document.getElementById("editHeaderInput").value.trim();
   const status = document.getElementById("uploadStatus");
 
@@ -3433,6 +3521,7 @@ document.getElementById("saveProfileBtn").onclick = async () => {
       handle: newHandle || currentData.handle || "",
       photoURL: newAvatar,
       bio: newBio,
+      listenbrainz: newLb,
       headerUrl: newHeader,
       email: currentUser.email
     }, { merge: true });
