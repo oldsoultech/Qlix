@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Qlix 2</title>
+<title>Qlix</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#547538">
 <link rel="icon" href="icon-192.png">
@@ -732,7 +732,7 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 <div id="offlineBar" role="status">You're offline. Some things may not load or send until you reconnect.</div>
 
 <header class="topbar">
-  <div class="logo" id="appLogo">Qlix 2</div>
+  <div class="logo" id="appLogo">Qlix</div>
   <div style="margin-left:auto; display:flex; gap:8px;">
     <button class="btn" id="modBtn" style="display:none;">🔨 Admin</button>
     <button class="btn" id="notifTabBtn" style="display:none;">
@@ -1222,14 +1222,15 @@ const googleProvider = new GoogleAuthProvider();
 //  Settings > About reads everything from here.
 // ================================================================
 const APP_INFO = {
-  name: "Qlix 2",
-  version: "1.11",
+  name: "Qlix",
+  version: "2.0",
   notes: [
     "Change your email in Settings (a verification link is sent to the new address)",
     "Change your password, or add one if you signed up with Google",
     "Add a second way to sign in: link Google to an email account, or add a password to a Google account",
     "You can remove a sign-in method too, as long as one is left",
-    "Deleting your account now asks for the right confirmation if you have more than one sign-in method"
+    "Deleting your account now asks for the right confirmation if you have more than one sign-in method",
+    "Group chats added"
   ]
 };
 
