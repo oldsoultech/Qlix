@@ -1992,6 +1992,31 @@ function npAgo(ts) {
   return Math.round(h / 24) + "d ago";
 }
 
+const npArtCache = new Map();
+const npNorm = v => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// Fallback when ListenBrainz has no MusicBrainz release ID for the listen (common for Spotify plays and "playing now").
+async function findArtFallback(t) {
+  const key = npNorm(t.artist + " " + (t.album || t.title));
+  if (npArtCache.has(key)) return npArtCache.get(key);
+  let art = "";
+  try {
+    const url = "https://itunes.apple.com/search?media=music&limit=5&entity=" + (t.album ? "album" : "song") +
+      "&term=" + encodeURIComponent(t.artist + " " + (t.album || t.title));
+    const r = await fetch(url);
+    if (r.ok) {
+      const j = await r.json();
+      const want = npNorm(t.artist);
+      const hit = (j.results || []).find(x => {
+        const a = npNorm(x.artistName);
+        return a && want && (a.includes(want) || want.includes(a));
+      });
+      art = hit && npHttps(hit.artworkUrl100) ? hit.artworkUrl100.replace(/\/\d+x\d+bb\./, "/300x300bb.") : "";
+    }
+  } catch (e) { /* offline or blocked: no art */ }
+  npArtCache.set(key, art);
+  return art;
+}
+
 async function fetchLbTrack(user) {
   const base = LB_API + encodeURIComponent(user);
   const pick = (j, live) => {
@@ -2000,7 +2025,7 @@ async function fetchLbTrack(user) {
     const tm = l.track_metadata, info = tm.additional_info || {}, map = tm.mbid_mapping || {};
     const rel = map.caa_release_mbid || map.release_mbid || info.release_mbid || "";
     return {
-      title: tm.track_name || "", artist: tm.artist_name || "", live,
+      title: tm.track_name || "", artist: tm.artist_name || "", album: tm.release_name || "", live,
       when: l.listened_at || 0,
       img: /^[0-9a-f-]{36}$/i.test(rel) ? "https://coverartarchive.org/release/" + rel + "/front-250" : ""
     };
@@ -2034,7 +2059,16 @@ async function renderNowPlaying(user) {
         `<span class="np-meta"><span class="np-label">${label}</span>` +
         `<span class="np-title">${esc(t.title)}</span><span class="np-artist">${esc(t.artist)}</span></span>`;
       const im = el.querySelector("img");
-      if (im) im.addEventListener("error", () => { im.style.visibility = "hidden"; });
+      let stage = t.img ? 0 : 1;               // 0 = trying Cover Art Archive, 1 = trying fallback
+      const tryFallback = async () => {
+        const u = await findArtFallback(t);
+        if (my !== npToken) return;
+        if (u) im.src = u; else im.style.display = "none";
+      };
+      im.addEventListener("error", () => {
+        if (stage === 0) { stage = 1; tryFallback(); } else im.style.display = "none";
+      });
+      if (stage === 1) tryFallback();
       el.classList.add("show");
     } catch (e) { /* network/API hiccup: leave whatever is showing */ }
   };
