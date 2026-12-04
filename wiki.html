@@ -134,16 +134,16 @@ code,kbd{background:var(--bg);border:1px solid var(--line);border-radius:5px;pad
 </main></div>
 <script>
 // Edit this list to update the moderators. handle has no @; role is optional.
-const MODS={handle:"@morgan", role:"Owner, Head Moderator"},
-{handle:"@sarah", role: "Moderator"},
-{handle:"@rebelthegovernment", role: "Moderator"}
-  // {handle:"yourhandle", role:"Owner"},
+const MODS=[
+  {handle:"morgan", role:"Owner, Head Moderator"},
+  {handle:"sarah", role:"Moderator"},
+  {handle:"rebelthegovernment", role:"Moderator"}
 ];
 const MODS_UPDATED="";
 const ml=document.getElementById("modlist");
 if(!MODS.length){ml.innerHTML="<li>No moderators are listed yet.</li>"}
 MODS.forEach(m=>{const li=document.createElement("li"),a=document.createElement("a");
-  a.href="index.html#user-"+encodeURIComponent(m.handle);a.textContent="@"+m.handle;a.style.color="var(--accent)";
+  const h=m.handle.replace(/^@/,"");a.href="index.html#user-"+encodeURIComponent(h);a.textContent="@"+h;a.style.color="var(--accent)";
   li.appendChild(a);if(m.role)li.appendChild(document.createTextNode(", "+m.role));ml.appendChild(li)});
 if(MODS_UPDATED)document.getElementById("modmeta").textContent="List last updated "+MODS_UPDATED+".";
 const secs=[...document.querySelectorAll("main section")],toc=document.getElementById("toc");
