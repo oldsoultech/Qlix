@@ -4091,7 +4091,7 @@ function resetUserMeta() {
 }
 
 // Admin panel (every action is also enforced by your Firestore rules, so hiding the button is only cosmetic)
-const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["banned", "Banned"], ["verified", "Verified"]];
+const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["banned", "Banned"], ["verified", "Verified"], ["mods", "Moderators"]];
 let admSeq = 0;
 function openMod(tab) {
   if (!isAdmin) return;
@@ -4111,7 +4111,7 @@ async function admShow(tab) {
   body.innerHTML = "<p>Loading…</p>";
   try {
     const out = document.createElement("div");
-    await ({ overview: admOverview, reports: admReports, users: admUsers, banned: admBanned, verified: admVerified }[tab])(out);
+    await ({ overview: admOverview, reports: admReports, users: admUsers, banned: admBanned, verified: admVerified, mods: admMods }[tab])(out);
     if (seq !== admSeq) return; // user clicked another tab meanwhile
     body.innerHTML = ""; body.appendChild(out);
   } catch (e) { if (seq === admSeq) body.innerHTML = "<p>Couldn't load this tab. " + esc(e.message || "") + "</p>"; }
@@ -4134,7 +4134,8 @@ async function admOverview(out) {
     ["Groups", collection(db, "groups")],
     ["Open reports", collection(db, "reports"), "reports"],
     ["Banned", collection(db, "banned"), "banned"],
-    ["Verified", collection(db, "verified"), "verified"]
+    ["Verified", collection(db, "verified"), "verified"],
+    ["Moderators", collection(db, "admins"), "mods"]
   ];
   const counts = await Promise.all(items.map(i => admCount(i[1])));
   const grid = document.createElement("div"); grid.className = "adm-stats";
@@ -4194,6 +4195,17 @@ async function admUserRow(id, u) {
     const st = row.querySelector(".adm-who strong"); if (st) st.innerHTML = esc(name) + vbadge(id);
   });
   if (id !== currentUser.uid) {
+    const mb = admBtn(acts, modIds.has(id) ? "Remove mod" : "Make mod", "", async () => {
+      if (modIds.has(id)) {
+        if (!confirm(`Remove ${name} as a moderator?`)) return;
+        await deleteDoc(doc(db, "admins", id)); modIds.delete(id); toast("Moderator removed");
+      } else {
+        if (!confirm(`Make ${name} a moderator? They'll get the green check and full access to this admin panel.`)) return;
+        await setDoc(doc(db, "admins", id), { timestamp: serverTimestamp() }); modIds.add(id); toast("Moderator added");
+      }
+      mb.textContent = modIds.has(id) ? "Remove mod" : "Make mod";
+      const st = row.querySelector(".adm-who strong"); if (st) st.innerHTML = esc(name) + vbadge(id);
+    });
     const bb = admBtn(acts, banned ? "Unban" : "Ban", "btn-danger", async () => {
       if (banned) { await deleteDoc(doc(db, "banned", id)); banned = false; toast("Unbanned"); }
       else {
@@ -4242,6 +4254,10 @@ async function admList(out, coll, emptyMsg) {
 }
 const admBanned = out => admList(out, "banned", "Nobody is banned.");
 const admVerified = out => admList(out, "verified", "Nobody is verified yet.");
+const admMods = async out => {
+  out.insertAdjacentHTML("beforeend", "<p><small>To add a moderator, find them in the Users tab and press “Make mod”.</small></p>");
+  await admList(out, "admins", "No moderators yet.");
+};
 
 document.getElementById("modBtn").onclick = () => openMod("reports");
 
