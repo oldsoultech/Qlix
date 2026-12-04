@@ -106,6 +106,11 @@ code,kbd{background:var(--bg);border:1px solid var(--line);border-radius:5px;pad
 <tr><td>Delete account</td><td>Edit Profile, then Delete my account. This can’t be undone.</td></tr></table>
 <p>The Terms, Privacy and Community Rules links are at the bottom of the page.</p></section>
 
+<section id="mods"><h2>Moderators</h2>
+<p>Moderators look at reports and can verify or ban accounts. If something on Qlix breaks the Community Rules, use Report in the post’s menu and a moderator will see it. You can also message any moderator below.</p>
+<ul id="modlist"></ul>
+<p id="modmeta" style="color:var(--muted);font-size:14px"></p></section>
+
 <section id="settings"><h2>Settings and themes</h2>
 <ul><li>Appearance has dark mode, a theme picker and custom colors, with a button to reset them. Your theme is saved to your account.</li>
 <li>Account has sign out and a way to add a second sign-in method, so you can still get in if you lose one. Changing your email or password asks for your current password first, and a new email only takes effect once you click the link sent to it.</li>
@@ -128,6 +133,19 @@ code,kbd{background:var(--bg);border:1px solid var(--line);border-radius:5px;pad
 <p id="none">No matches. Try different words.</p>
 </main></div>
 <script>
+// Edit this list to update the moderators. handle has no @; role is optional.
+const MODS={handle:"@morgan", role:"Owner, Head Moderator"},
+{handle:"@sarah", role: "Moderator"},
+{handle:"@rebelthegovernment", role: "Moderator"}
+  // {handle:"yourhandle", role:"Owner"},
+];
+const MODS_UPDATED="";
+const ml=document.getElementById("modlist");
+if(!MODS.length){ml.innerHTML="<li>No moderators are listed yet.</li>"}
+MODS.forEach(m=>{const li=document.createElement("li"),a=document.createElement("a");
+  a.href="index.html#user-"+encodeURIComponent(m.handle);a.textContent="@"+m.handle;a.style.color="var(--accent)";
+  li.appendChild(a);if(m.role)li.appendChild(document.createTextNode(", "+m.role));ml.appendChild(li)});
+if(MODS_UPDATED)document.getElementById("modmeta").textContent="List last updated "+MODS_UPDATED+".";
 const secs=[...document.querySelectorAll("main section")],toc=document.getElementById("toc");
 secs.forEach(s=>{const a=document.createElement("a");a.href="#"+s.id;a.textContent=s.querySelector("h2").textContent;toc.appendChild(a)});
 document.getElementById("q").addEventListener("input",e=>{
