@@ -2961,8 +2961,8 @@ document.getElementById("dmTabList").onclick = openDmsDrawer;
 document.getElementById("dmTabChatClose").onclick = openDmsDrawer;
 
 // ---- Web Push (free: Cloudflare Worker + standard Web Push, no Firebase Functions) ----
-const PUSH_URL = "https://qlix-push.YOUR-SUBDOMAIN.workers.dev"; // set after deploying the worker
-const VAPID_PUBLIC = "PASTE_VAPID_PUBLIC_KEY_HERE";               // from worker/gen-vapid.mjs
+const PUSH_URL = "https://qlix-push.oldsoultechy1.workers.dev"; // set after deploying the worker
+const VAPID_PUBLIC = "BC32C0F12ES61CiZQamYcNJf94TR6g0R6qY-_teiuk73EHM7B1Ax7KHcniQxUcA24TT49k1Yhqe3AK8mH1Ac5j4";               // from worker/gen-vapid.mjs
 const tauriApp = window.__TAURI__ || null; // desktop shell: native notifications instead of web push
 let pushActive = false;
 async function pushCall(path, body) {
