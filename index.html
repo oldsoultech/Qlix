@@ -363,6 +363,7 @@ body.dark #typingIndicator{ background:#161616; color:#aaa; }
 .repost-box{ background:rgba(255,255,255,.25); border-left:3px solid #547538; border-radius:8px; padding:8px 10px; font-size:13px; }
 .pin-label{ font-size:11px; font-weight:bold; opacity:.8; }
 .vbadge{ display:inline-block; background:#2e86de; color:#fff; border-radius:50%; width:14px; height:14px; line-height:14px; text-align:center; font-size:9px; vertical-align:middle; }
+.vbadge.mod{ background:#2ea043; }
 .post-link{ text-decoration:none; color:inherit; }
 .poll{ display:flex; flex-direction:column; gap:6px; }
 .poll-opt-btn{ position:relative; overflow:hidden; text-align:left; border:1px solid rgba(0,0,0,.2); background:rgba(255,255,255,.5); border-radius:10px; padding:8px 10px; cursor:pointer; font-family:inherit; font-size:13px; display:flex; justify-content:space-between; }
@@ -1454,8 +1455,12 @@ async function notifyMentions(text, postOrCommentId) {
 // ---- Shared helpers ----
 const REACTIONS = ["❤️","👍","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
-let verifiedIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
-const verifiedReady = getDocs(collection(db, "verified")).then(sn => { verifiedIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {});
+let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
+const verifiedReady = Promise.all([
+  getDocs(collection(db, "verified")).then(sn => { verifiedIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
+  // moderators = everyone in the "admins" collection (needs public read in the Firestore rules)
+  getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {})
+]);
 // Posts/comments store the author's picture at the time they were written, so look up the current one.
 const picCache = new Map(); // uid -> Promise<photoURL | null>
 function livePic(uid) {
@@ -1475,7 +1480,9 @@ function applyLivePic(img, uid) {
     if (img.src !== src) { delete img.dataset.fb; img.src = src; }
   });
 }
-const vbadge = uid => verifiedIds.has(uid) ? ' <span class="vbadge" title="Verified" aria-label="Verified">✔</span>' : "";
+const vbadge = uid =>
+  (verifiedIds.has(uid) ? ' <span class="vbadge" title="Verified" aria-label="Verified">✔</span>' : "") +
+  (modIds.has(uid) ? ' <span class="vbadge mod" title="Moderator" aria-label="Moderator">✔</span>' : "");
 const safeImg = u => (typeof u === "string" && u.startsWith("data:image/")) ? u : "";
 const safeVideo = u => (typeof u === "string" && (u.startsWith("https://res.cloudinary.com/") || u.startsWith("https://firebasestorage.googleapis.com/"))) ? u : "";
 const needLogin = () => document.getElementById("authModal").classList.add("open");
@@ -4068,6 +4075,7 @@ function loadUserMeta(u) {
   myPinnedId = u.pinnedPostId || null;
   getDoc(doc(db, "admins", currentUser.uid)).then(sn => {
     isAdmin = sn.exists();
+    if (isAdmin) modIds.add(currentUser.uid);
     document.getElementById("modBtn").style.display = isAdmin ? "inline-block" : "none";
   }).catch(() => {});
   if (bmUnsub) bmUnsub();
