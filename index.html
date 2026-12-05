@@ -966,6 +966,9 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
         <label>Handle</label>
         <input type="text" id="editHandleInput" placeholder="johndoe">
 
+        <label>Pronouns <small style="font-weight:normal;">(optional, e.g. she/her, he/him, they/them)</small></label>
+        <input type="text" id="editPronounsInput" placeholder="leave blank to hide" maxlength="30" autocomplete="off">
+
         <label>Bio</label>
         <textarea id="editBioInput" placeholder="Tell us about yourself..."></textarea>
 
@@ -2104,7 +2107,8 @@ async function openUserProfile(authorId) {
 
   document.getElementById("modalProfilePic").src = pic;
   document.getElementById("modalProfileName").innerHTML = esc(name) + vbadge(authorId);
-  document.getElementById("modalProfileHandle").textContent = handle;
+  const pronouns = (userData.pronouns || "").trim();
+  document.getElementById("modalProfileHandle").textContent = [handle, pronouns].filter(Boolean).join(" · ");
   const shareBtn = document.getElementById("shareProfileBtn");
   shareBtn.textContent = currentUser && currentUser.uid === authorId ? "🔗 Share my profile" : "🔗 Copy profile link";
   shareBtn.onclick = () => copyLink(profileLink(authorId, userData.handle), name);
@@ -2230,6 +2234,7 @@ async function openUserProfile(authorId) {
     document.getElementById("editAvatarInput").value = userData.photoURL || "";
     document.getElementById("editNameInput").value = name;
     document.getElementById("editHandleInput").value = userData.handle || "";
+    document.getElementById("editPronounsInput").value = userData.pronouns || "";
     document.getElementById("editBioInput").value = userData.bio || "";
     document.getElementById("editLbInput").value = userData.listenbrainz || "";
     document.getElementById("editHeaderInput").value = headerUrl;
@@ -3580,6 +3585,7 @@ document.getElementById("saveProfileBtn").onclick = async () => {
   const newName = document.getElementById("editNameInput").value.trim();
   const newHandle = document.getElementById("editHandleInput").value.trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
   const newBio = document.getElementById("editBioInput").value.trim();
+  const newPronouns = document.getElementById("editPronounsInput").value.trim().replace(/\s+/g, " ").slice(0, 30);
   const newLb = cleanLbName(document.getElementById("editLbInput").value);
   const newHeader = document.getElementById("editHeaderInput").value.trim();
   const status = document.getElementById("uploadStatus");
@@ -3605,6 +3611,7 @@ document.getElementById("saveProfileBtn").onclick = async () => {
       handle: newHandle || currentData.handle || "",
       photoURL: newAvatar,
       bio: newBio,
+      pronouns: newPronouns,
       listenbrainz: newLb,
       headerUrl: newHeader,
       email: currentUser.email
