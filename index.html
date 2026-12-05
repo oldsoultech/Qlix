@@ -798,7 +798,7 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
     </div>
 
     <div class="card composer" id="composer" style="display:none;">
-      <textarea id="postText" maxlength="1000" placeholder="What's on your mind? Use @handle and #tags. Enter to post, Shift+Enter for a new line."></textarea>
+      <textarea id="postText" maxlength="2000" placeholder="What's on your mind? Use @handle and #tags. Enter to post, Shift+Enter for a new line."></textarea>
       <div id="imgPreview"></div>
       <div id="vidPreview"></div>
       <div id="pollBox">
@@ -821,7 +821,7 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
         <input type="file" id="imgInput" accept="image/*" hidden>
         <input type="file" id="vidInput" accept="video/mp4,video/webm,video/quicktime" hidden>
         <span class="composer-spacer"></span>
-        <span class="counter" id="postCounter">0/1000</span>
+        <span class="counter" id="postCounter">0/2000</span>
         <button class="btn primary" id="postBtn">Post</button>
       </div>
     </div>
@@ -1091,10 +1091,10 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 <div class="modal-overlay" id="repostModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:34px;">
     <h3 style="margin:0;">Repost</h3>
-    <textarea id="repostText" maxlength="1000" placeholder="Add your thoughts (optional). Leave it empty for a plain repost."></textarea>
+    <textarea id="repostText" maxlength="2000" placeholder="Add your thoughts (optional). Leave it empty for a plain repost."></textarea>
     <label class="set-row" id="repostDestRow"><span>Post to</span><select id="repostDest"></select></label>
     <div id="repostPreview" class="repost-box"></div>
-    <div style="display:flex; justify-content:space-between; align-items:center;"><span class="counter" id="repostCount" style="margin:0;">0/1000</span><button class="btn primary" id="repostGo" style="background:#547538; color:#fff;">Repost</button></div>
+    <div style="display:flex; justify-content:space-between; align-items:center;"><span class="counter" id="repostCount" style="margin:0;">0/2000</span><button class="btn primary" id="repostGo" style="background:#547538; color:#fff;">Repost</button></div>
   </div></div></div>
 
 <div class="modal-overlay" id="shareModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
@@ -1253,15 +1253,14 @@ const APP_INFO = {
   name: "Qlix",
   version: "2.1",
   notes: [
-    "Notifications have been rebuilt: alerts now reach you even when Qlix is closed (push notifications on the web and installed app, native notifications on the desktop app)",
-    "Unread count now shows on the app icon and in the browser tab title",
-    "Direct messages and group chats have their own badge, separate from likes, replies, follows and collabs",
-    "Messages from the same chat are grouped into one alert instead of piling up",
-    "Posts can now be up to 1000 characters (up from 500), including group posts, edits and reposts",
-    "ListenBrainz integration: add your ListenBrainz username in Edit profile and your profile shows what you're listening to right now, or your last played track, with album art",
-    "Pronouns: add yours in Edit profile and they show next to your handle (optional)",
-    "Moderators now get a green \u2714 next to their name; the blue \u2714 still means verified, and someone can have both",
-    "Admin panel: new Moderators tab, plus a Make mod / Remove mod button on every user"
+    "Posts can now be up to 2000 characters (up from 500), including group posts, edits and reposts",
+    "Notifications rebuilt: alerts reach you even when Qlix is closed (web push, native on desktop)",
+    "Unread count on the app icon and tab title",
+    "DMs and group chats get their own badge, and messages from one chat are grouped into one alert",
+    "ListenBrainz integration: add your username in Edit profile to show what you're listening to, with album art",
+    "Pronouns: optional, shown next to your handle",
+    "Moderators get a green \u2714 next to their name (blue \u2714 is still verified, and someone can have both)",
+    "Admin panel: new Moderators tab, plus Make mod / Remove mod on every user"
   ]
 };
 
@@ -1685,7 +1684,7 @@ function createPostCard(post) {
     };
     card.querySelector(".edit-btn").onclick = () => {
       const ta = document.createElement("textarea");
-      ta.value = post.text; ta.maxLength = 1000;
+      ta.value = post.text; ta.maxLength = 2000;
       const save = document.createElement("button");
       save.className = "btn primary btn-sm"; save.textContent = "Save";
       content.replaceChildren(ta, save);
@@ -3172,7 +3171,7 @@ function setPendingVideo(v) {
 }
 function resetComposer() {
   postTextEl.value = "";
-  document.getElementById("postCounter").textContent = "0/1000";
+  document.getElementById("postCounter").textContent = "0/2000";
   setPendingImage("");
   setPendingVideo(null);
   pollOpen = false;
@@ -3187,7 +3186,7 @@ function resetComposer() {
   syncPostLabel();
 }
 postTextEl.addEventListener("input", () => {
-  document.getElementById("postCounter").textContent = `${postTextEl.value.length}/1000`;
+  document.getElementById("postCounter").textContent = `${postTextEl.value.length}/2000`;
 });
 postTextEl.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); postBtnEl.click(); }
@@ -3239,7 +3238,7 @@ document.getElementById("emojiBtn").onclick = (e) =>
   showPicker(e.currentTarget, EMOJIS, em => { postTextEl.value += em; postTextEl.focus(); postTextEl.dispatchEvent(new Event("input")); });
 
 postBtnEl.onclick = async () => {
-  const text = postTextEl.value.trim().slice(0, 1000);
+  const text = postTextEl.value.trim().slice(0, 2000);
   if ((!text && !pendingImage && !pendingVideo) || !currentUser || postBtnEl.disabled) return;
   let options = null;
   if (pollOpen) {
@@ -4925,7 +4924,7 @@ async function renderGroupPosts(pane) {
   if (!c.canSee) { pane.innerHTML = "<p style='font-size:13px;'>🔒 This group is private. Request to join to see its posts.</p>"; return; }
   if (c.role) {
     const box = document.createElement("div");
-    box.innerHTML = `<textarea id="gPostText" maxlength="1000" placeholder="Write something to the group…"></textarea><div id="gCollabBox" style="display:none; margin-bottom:8px;"><input type="text" id="gCollabInput" maxlength="120" placeholder="Collaborators (group members, up to 3): @alex @sam @jo" aria-label="Collaborator handles" autocomplete="off"></div><div style="display:flex; justify-content:space-between; gap:8px;"><button type="button" class="btn btn-sm" id="gCollabBtn" aria-label="Add a collaborator">🤝 Collab</button><button class="btn primary" id="gPostBtn" style="background:#547538; color:#fff;">Post</button></div>`;
+    box.innerHTML = `<textarea id="gPostText" maxlength="2000" placeholder="Write something to the group…"></textarea><div id="gCollabBox" style="display:none; margin-bottom:8px;"><input type="text" id="gCollabInput" maxlength="120" placeholder="Collaborators (group members, up to 3): @alex @sam @jo" aria-label="Collaborator handles" autocomplete="off"></div><div style="display:flex; justify-content:space-between; gap:8px;"><button type="button" class="btn btn-sm" id="gCollabBtn" aria-label="Add a collaborator">🤝 Collab</button><button class="btn primary" id="gPostBtn" style="background:#547538; color:#fff;">Post</button></div>`;
     pane.appendChild(box);
   }
   const feed = document.createElement("div");
@@ -4947,7 +4946,7 @@ async function renderGroupPosts(pane) {
     cBtn.onclick = () => { gCollabOpen = !gCollabOpen; cBox.style.display = gCollabOpen ? "block" : "none"; if (gCollabOpen) cInput.focus(); };
     attachMentionSuggest(cInput);
     const send = async () => {
-      const text = ta.value.trim().slice(0, 1000);
+      const text = ta.value.trim().slice(0, 2000);
       if (!text || btn.disabled) return;
       btn.disabled = true;
       try {
@@ -5118,15 +5117,15 @@ function openRepostDialog(orig, groupId = null) {
   // a repost of a group post always stays in that group
   destRow.style.display = groupId ? "none" : "flex";
   ta.value = ""; btn.textContent = "Repost"; btn.disabled = false;
-  document.getElementById("repostCount").textContent = "0/1000";
+  document.getElementById("repostCount").textContent = "0/2000";
   ta.oninput = () => {
     btn.textContent = ta.value.trim() ? "Post quote" : "Repost";
-    document.getElementById("repostCount").textContent = ta.value.length + "/1000";
+    document.getElementById("repostCount").textContent = ta.value.length + "/2000";
   };
   ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); btn.click(); } };
   btn.onclick = async () => {
     btn.disabled = true;
-    await doRepost(orig, ta.value.trim().slice(0, 1000), groupId || dest.value || null);
+    await doRepost(orig, ta.value.trim().slice(0, 2000), groupId || dest.value || null);
     closeOverlay(document.getElementById("repostModal"));
   };
   document.getElementById("repostModal").classList.add("open");
