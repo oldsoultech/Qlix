@@ -3048,7 +3048,7 @@ document.getElementById("gcDeleteBtn").onclick = async () => {
 document.getElementById("dmTabList").onclick = openDmsDrawer;
 document.getElementById("dmTabChatClose").onclick = openDmsDrawer;
 
-// ---- Web Push (free: Cloudflare Worker + standard Web Push, no Firebase Functions) ----
+// ---- Web Push (Using CloudFlare Worker which is transitiioning away from Firebase Functions in case you don't have the Blaze Plan.) ----
 const PUSH_URL = "https://qlix-push.oldsoultechy1.workers.dev"; // set after deploying the worker
 const VAPID_PUBLIC = "BC32C0F12ES61CiZQamYcNJf94TR6g0R6qY-_teiuk73EHM7B1Ax7KHcniQxUcA24TT49k1Yhqe3AK8mH1Ac5j4";               // from worker/gen-vapid.mjs
 const tauriApp = window.__TAURI__ || null; // desktop shell: native notifications instead of web push
@@ -3450,7 +3450,7 @@ postTextEl.addEventListener("input", () => {
   }, 700);
 });
 
-// ---- Scheduled posts (published from this app while it is open) ----
+// ---- Scheduled posts (published from this app while it is open, if the app is closed, it will not publish.) ----
 const syncPostLabel = () => { postBtnEl.textContent = schedOpen ? "Schedule" : "Post"; };
 const toLocalInput = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 document.getElementById("schedBtn").onclick = () => {
