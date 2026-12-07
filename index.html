@@ -93,6 +93,13 @@ textarea{ min-height:70px; margin-bottom:8px; }
 .comment-input-wrap { display: flex; gap: 6px; margin-top: 4px; }
 .comment-input-wrap input { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
 .comment-delete-btn { position: absolute; right: 6px; top: 6px; font-size: 10px; padding: 2px 6px; }
+.comment-thread { display: flex; flex-direction: column; gap: 6px; }
+.comment-replies { display: flex; flex-direction: column; gap: 6px; margin-left: 14px; padding-left: 8px; border-left: 2px solid rgba(128,128,128,.3); }
+.comment-replies.flat { margin-left: 0; }
+.comment-reply-btn { background: none; border: 0; padding: 0; margin-top: 2px; font-size: 11px; font-weight: bold; opacity: .7; cursor: pointer; color: inherit; align-self: flex-start; }
+.comment-reply-btn:hover { opacity: 1; text-decoration: underline; }
+.reply-input-wrap { margin: 0 0 0 14px; }
+.reply-input-wrap input { flex: 1; min-width: 0; }
 
 /* Mention Styling */
 .mention-link {
@@ -1830,7 +1837,25 @@ function createPostCard(post) {
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast("Link copied")).catch(() => prompt("Copy this link:", url));
   };
 
-  // Comments
+  // Comments (replies to replies are stored flat in the same collection, linked by parentId)
+  const postComment = async (text, parent) => {
+    try {
+      const userSnap = await getDoc(doc(db, "users", currentUser.uid));
+      const userData = userSnap.exists() ? userSnap.data() : {};
+      const data = {
+        authorId: currentUser.uid,
+        authorName: userData.displayName || currentUser.email,
+        authorPic: userData.photoURL || currentUser.photoURL || "",
+        text: text,
+        timestamp: serverTimestamp()
+      };
+      if (parent) data.parentId = parent.id;
+      await addDoc(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), data);
+      notifyMentions(text, post.id);
+      notify(post.authorId, "reply", text, post.id);
+      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text, post.id);
+    } catch (e) { toast("Couldn't send comment."); }
+  };
   if (currentUser) {
     const input = card.querySelector(`#comment-input-${post.id}`);
     const replyBtn = card.querySelector(".comment-submit-btn");
@@ -1839,19 +1864,7 @@ function createPostCard(post) {
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
-      try {
-        const userSnap = await getDoc(doc(db, "users", currentUser.uid));
-        const userData = userSnap.exists() ? userSnap.data() : {};
-        await addDoc(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), {
-          authorId: currentUser.uid,
-          authorName: userData.displayName || currentUser.email,
-          authorPic: userData.photoURL || currentUser.photoURL || "",
-          text: text,
-          timestamp: serverTimestamp()
-        });
-        notifyMentions(text, post.id);
-        notify(post.authorId, "reply", text, post.id);
-      } catch (e) { toast("Couldn't send comment."); }
+      await postComment(text, null);
     };
     replyBtn.onclick = submitComment;
     input.onkeydown = (e) => { if (e.key === "Enter") submitComment(); };
@@ -1863,30 +1876,93 @@ function createPostCard(post) {
     const comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     comments.sort((a,b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0));
     commentsList.innerHTML = "";
+    const ids = new Set(comments.map(c => c.id));
+    const kids = {};
     comments.forEach(c => {
-      const canDeleteComment = (currentUser && currentUser.uid === c.authorId) || isAuthor;
+      const p = c.parentId && ids.has(c.parentId) ? c.parentId : "";
+      (kids[p] = kids[p] || []).push(c);
+    });
+    const byId = Object.fromEntries(comments.map(c => [c.id, c]));
+    const commentsCol = (post.groupId ? "gposts" : "posts");
+    const renderComment = (c, depth, container) => {
+      const canDeleteComment = !c.deleted && ((currentUser && currentUser.uid === c.authorId) || isAuthor);
+      const thread = document.createElement("div");
+      thread.className = "comment-thread";
       const cDiv = document.createElement("div");
       cDiv.className = "comment-item";
       cDiv.dataset.author = c.authorId;
-      if (blockedIds.has(c.authorId) || mutedIds.has(c.authorId)) cDiv.style.display = "none";
-      cDiv.innerHTML = `
+      if (blockedIds.has(c.authorId) || mutedIds.has(c.authorId)) thread.style.display = "none";
+      cDiv.innerHTML = c.deleted ? `
+        <div class="comment-content"><div class="comment-text" style="opacity:.6; font-style:italic;">[comment deleted]</div></div>
+      ` : `
         <img src="${esc(avatarSrc(c.authorPic, c.authorName))}" alt="${esc(c.authorName)}" class="profile-pic" style="width:24px; height:24px;">
         <div class="comment-content">
           <div><span class="comment-author">${esc(c.authorName)}</span>${vbadge(c.authorId)} <span class="post-timestamp">${formatDate(c.timestamp)}</span></div>
           <div class="comment-text" style="padding-right: 40px;">${renderMentions(c.text)}</div>
+          ${currentUser ? `<button type="button" class="comment-reply-btn">Reply</button>` : ""}
         </div>
         ${canDeleteComment ? `<button class="btn btn-sm btn-danger comment-delete-btn" aria-label="Delete comment">✕</button>` : ''}
       `;
-      applyLivePic(cDiv.querySelector("img.profile-pic"), c.authorId);
-      cDiv.querySelector(".comment-author").onclick = () => openUserProfile(c.authorId);
-      bindMentionLinks(cDiv);
+      if (!c.deleted) {
+        applyLivePic(cDiv.querySelector("img.profile-pic"), c.authorId);
+        cDiv.querySelector(".comment-author").onclick = () => openUserProfile(c.authorId);
+        bindMentionLinks(cDiv);
+      }
       if (canDeleteComment) {
         cDiv.querySelector(".comment-delete-btn").onclick = async () => {
-          await deleteDoc(doc(db, (post.groupId ? "gposts" : "posts"), post.id, "comments", c.id));
+          const ref = id => doc(db, commentsCol, post.id, "comments", id);
+          try {
+            if ((kids[c.id] || []).length) {
+              // has replies: keep the thread together with a placeholder
+              await updateDoc(ref(c.id), { deleted: true, text: "" });
+            } else {
+              await deleteDoc(ref(c.id));
+              // tidy up placeholders left with no replies
+              let child = c, p = byId[c.parentId];
+              while (p && p.deleted && (kids[p.id] || []).every(k => k.id === child.id)) {
+                try { await deleteDoc(ref(p.id)); } catch (e) { break; }
+                child = p; p = byId[p.parentId];
+              }
+            }
+          } catch (e) { toast("Couldn't delete comment."); }
         };
       }
-      commentsList.appendChild(cDiv);
-    });
+      thread.appendChild(cDiv);
+
+      const replyBtn = cDiv.querySelector(".comment-reply-btn");
+      if (replyBtn) {
+        replyBtn.onclick = () => {
+          const open = thread.querySelector(":scope > .reply-input-wrap");
+          if (open) { open.remove(); return; }
+          const wrap = document.createElement("div");
+          wrap.className = "comment-input-wrap reply-input-wrap";
+          wrap.innerHTML = `<input type="text" aria-label="Reply to ${esc(c.authorName)}" placeholder="Reply to ${esc(c.authorName)}..."><button class="btn primary btn-sm">Reply</button>`;
+          const inp = wrap.querySelector("input");
+          attachMentionSuggest(inp);
+          const send = async () => {
+            const text = inp.value.trim();
+            if (!text) return;
+            wrap.remove();
+            await postComment(text, c);
+          };
+          wrap.querySelector("button").onclick = send;
+          inp.onkeydown = (e) => { if (e.key === "Enter") send(); };
+          cDiv.after(wrap);
+          inp.focus();
+        };
+      }
+
+      const children = kids[c.id] || [];
+      if (children.length) {
+        const box = document.createElement("div");
+        // past 3 levels stop indenting so deep threads stay readable on phones
+        box.className = "comment-replies" + (depth >= 3 ? " flat" : "");
+        children.forEach(k => renderComment(k, depth + 1, box));
+        thread.appendChild(box);
+      }
+      container.appendChild(thread);
+    };
+    (kids[""] || []).forEach(c => renderComment(c, 0, commentsList));
   });
   commentUnsubscribes.set(post.id, unsub);
   return card;
@@ -2493,7 +2569,7 @@ function openNotificationsDrawer() {
       item.className = `notif-item ${(n.type === 'dm' || n.type === 'gchat') ? 'notif-dm' : ''}`;
       
       const who = esc(n.senderName);
-      const titles = { mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
+      const titles = { mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
       let titleText = titles[n.type] || `${who} mentioned you`;
       if (n.type === "dm") titleText = `💬 New DM from ${esc(n.senderName)}`;
 
