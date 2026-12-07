@@ -950,7 +950,8 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 
       <div id="adminActions" style="display:none; gap:6px; width:100%;"><button class="btn btn-sm" id="verifyBtn" style="flex:1;">Verify ✔</button><button class="btn btn-sm btn-danger" id="banBtn" style="flex:1;">Ban</button></div>
 
-      <div class="edit-form" id="editForm">
+      <!--what the hell is this code i was writing like a year agoooo genuinely why did i use profile pic urls fahhhh!-->
+      <div class="edit-form" id="editForm"> 
         <label>
           Profile Picture Image URL 
           <span class="info-popover-wrapper">
@@ -2165,7 +2166,7 @@ async function renderNowPlaying(user) {
   }, 45000);
 }
 
-// Open User Profile
+// Opening User Profile
 async function openUserProfile(authorId) {
   document.getElementById("editForm").style.display = "none";
   document.getElementById("toggleEditBtn").textContent = "Edit Profile";
@@ -2424,8 +2425,8 @@ const chatVisible = () =>
   document.getElementById("dmFooter").style.display === "flex";
 
 // Stop every live listener that paints into the drawer body, so one view
-// can never be overwritten by another (this was the "chats list pops up
-// after sending a message" bug).
+// can never be overwritten by another (this patched the issue Sarah described
+// where DM's can overlay each other) (patched in 1.4.1)
 function stopDrawerListeners() {
   dmListToken++;
   if (dmListUnsub) { dmListUnsub(); dmListUnsub = null; }
@@ -3715,8 +3716,8 @@ document.getElementById("saveProfileBtn").onclick = async () => {
 };
 
 // ================= Onboarding (new accounts) =================
-// New accounts are saved with onboarded:false. Accounts that existed before this
-// feature have no such field, so they are never interrupted.
+// New accounts are saved with onboarded:false. This doesn't apply to old accounts, only new accounts, so any accounts
+// made before this change will never see this screen.
 const OB_RESERVED = new Set(["admin","administrator","qlix","support","help","mod","moderator","staff","official","root","system","null","undefined"]);
 const obEl = id => document.getElementById(id);
 const obClean = v => String(v || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
