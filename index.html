@@ -789,6 +789,58 @@ html.qlix-embed #embedRoot{ display:block; }
 .eg-check{ display:flex; align-items:center; gap:6px; font-weight:normal !important; font-size:12px !important; }
 body.dark .eg-body label{ color:#ccc; }
 </style>
+<style id="wrappedStyles">
+/* ===== Qlix Wrapped ===== */
+.wr-overlay{position:fixed;inset:0;z-index:300;color:#fff;font-family:var(--t-font,'Comfortaa',sans-serif);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:background .4s;background:linear-gradient(160deg,#547538,#1f3312);}
+.wr-overlay[hidden]{display:none;}
+.wr-bars{position:absolute;top:max(12px,env(safe-area-inset-top));left:12px;right:60px;display:flex;gap:4px;z-index:3;pointer-events:none;}
+.wr-bar{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.3);overflow:hidden;}
+.wr-bar i{display:block;height:100%;width:0;background:#fff;}
+.wr-bar.done i,.wr-bar.active.last i{width:100%;}
+.wr-bar.active:not(.last) i{animation:wrFill 7s linear forwards;}
+.wr-paused .wr-bar.active i{animation-play-state:paused;}
+@keyframes wrFill{from{width:0}to{width:100%}}
+.wr-close{position:absolute;top:max(2px,env(safe-area-inset-top));right:6px;z-index:4;background:none;border:0;color:#fff;font-size:22px;width:44px;height:44px;cursor:pointer;}
+.wr-prev,.wr-next{position:absolute;top:0;bottom:0;border:0;background:transparent;z-index:1;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+.wr-prev{left:0;width:30%;} .wr-next{right:0;width:70%;}
+.wr-stage{position:relative;z-index:2;pointer-events:none;width:100%;max-width:480px;padding:72px 28px 40px;box-sizing:border-box;text-align:center;}
+.wr-stage button,.wr-stage a{pointer-events:auto;}
+.wr-slide>*{animation:wrUp .5s both;}
+.wr-slide>*:nth-child(2){animation-delay:.1s;} .wr-slide>*:nth-child(3){animation-delay:.2s;} .wr-slide>*:nth-child(4){animation-delay:.3s;} .wr-slide>*:nth-child(5){animation-delay:.4s;}
+@keyframes wrUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.wr-slide>*{animation:none;}.wr-bar.active i{animation:none !important;width:100%;}}
+.wr-kicker{font-size:12px;letter-spacing:.18em;text-transform:uppercase;opacity:.85;margin-bottom:18px;font-weight:700;}
+.wr-h{font-size:28px;line-height:1.15;margin:0 0 12px;}
+.wr-big{font-size:clamp(72px,24vw,120px);font-weight:800;line-height:1;margin:6px 0;}
+.wr-sub{font-size:15px;line-height:1.4;opacity:.92;margin:6px 0;}
+.wr-note{font-size:11px;opacity:.7;margin-top:14px;}
+.wr-ava{width:96px;height:96px;border-radius:50%;object-fit:cover;border:4px solid rgba(255,255,255,.7);margin-bottom:18px;background:#ccc;}
+.wr-emoji{font-size:84px;line-height:1.1;margin:6px 0;}
+.wr-pill{display:inline-block;background:rgba(255,255,255,.18);border-radius:999px;padding:8px 18px;font-weight:700;font-size:18px;margin:12px 0;}
+.wr-quote{margin:8px 0;padding:16px 18px;background:rgba(255,255,255,.14);border-radius:16px;font-size:17px;line-height:1.4;white-space:pre-line;word-break:break-word;text-align:left;}
+.wr-quote img{display:block;max-width:100%;max-height:160px;border-radius:12px;margin-top:10px;}
+.wr-people{display:flex;gap:12px;justify-content:center;margin:14px 0;}
+.wr-person{flex:1;background:rgba(255,255,255,.14);border-radius:16px;padding:14px 8px;min-width:0;}
+.wr-person img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#ccc;}
+.wr-person b{display:block;margin-top:8px;font-size:14px;word-break:break-word;}
+.wr-person span{display:block;font-size:11px;opacity:.85;margin-top:2px;}
+.wr-sum{background:rgba(0,0,0,.22);border-radius:18px;padding:4px 16px;margin:12px 0;text-align:left;}
+.wr-sum div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.15);font-size:14px;}
+.wr-sum div:last-child{border-bottom:0;}
+.wr-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px;}
+.wr-actions button{background:#fff;color:#1f3312;border:0;border-radius:12px;padding:10px 16px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+.wr-actions button.alt{background:rgba(255,255,255,.2);color:#fff;}
+</style>
+<style id="wrappedShareStyles">
+#toast{ z-index:500; }
+.wr-card{background:linear-gradient(160deg,#547538,#1f3312);color:#fff;border-radius:14px;padding:12px 14px;margin:8px 0;text-align:left;font-size:13px;}
+.wr-card-title{font-weight:700;margin-bottom:8px;}
+.wr-card-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
+.wr-card-grid div{background:rgba(255,255,255,.14);border-radius:10px;padding:6px 10px;white-space:normal;}
+.wr-card-grid b{display:block;font-size:18px;}
+.wr-card-grid span{font-size:11px;opacity:.85;}
+.wr-card-foot{margin-top:8px;font-size:12px;opacity:.92;}
+</style>
 </head>
 <body>
 <div id="embedRoot"></div>
@@ -990,6 +1042,7 @@ body.dark .eg-body label{ color:#ccc; }
 
       <button class="btn btn-sm" id="shareProfileBtn" style="width:100%; background:#eee;">🔗 Copy profile link</button>
       <button class="btn btn-sm" id="embedProfileBtn" style="width:100%; display:none; background:#eee;">🧩 Embed my profile</button>
+      <button class="btn btn-sm" id="wrappedProfileBtn" style="width:100%; display:none; background:#eee;">🎁 My Qlix Wrapped</button>
       <button class="btn btn-sm" id="modalMuteBtn" style="width:100%; display:none; background:#eee;">Mute user</button>
       <button class="btn btn-sm" id="modalBlockBtn" style="width:100%; display:none; background:#eee;">Block user</button>
 
@@ -1159,6 +1212,15 @@ body.dark .eg-body label{ color:#ccc; }
     <div id="shareList"></div>
   </div></div></div>
 
+
+<!-- Qlix Wrapped -->
+<div class="wr-overlay" id="wrappedOverlay" role="dialog" aria-modal="true" aria-label="Qlix Wrapped" hidden>
+  <button class="wr-prev" id="wrPrev" tabindex="-1" aria-label="Previous"></button>
+  <button class="wr-next" id="wrNext" tabindex="-1" aria-label="Next"></button>
+  <div class="wr-bars" id="wrBars"></div>
+  <button class="wr-close" id="wrClose" aria-label="Close Qlix Wrapped">✕</button>
+  <div class="wr-stage" id="wrStage" aria-live="polite"></div>
+</div>
 
 <!-- Embed my profile -->
 <div class="modal-overlay" id="embedModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
@@ -1685,7 +1747,8 @@ function createPostCard(post) {
     ${rp ? `<div class="repost-meta">🔁 ${post.text ? "Quote repost" : "Reposted"}</div>` : ""}
     ${collabBanner}
     <div class="post-content">${renderMentions(post.text)}</div>
-    ${rp ? `<div class="repost-box" data-pid="${esc(rp.id || "")}" style="${rp.fromGroup ? "" : "cursor:pointer;"}"><strong>${esc(rp.authorName)}</strong><div>${renderMentions(rp.text)}</div></div>` : ""}
+    ${post.wrapped ? wrappedCardHtml(post.wrapped) : ""}
+    ${rp ? `<div class="repost-box" data-pid="${esc(rp.id || "")}" style="${rp.fromGroup ? "" : "cursor:pointer;"}"><strong>${esc(rp.authorName)}</strong><div>${renderMentions(rp.text)}</div>${rp.wrapped ? wrappedCardHtml(rp.wrapped) : ""}</div>` : ""}
     ${img ? `<img class="post-img" src="${img}" alt="Image attached to post">` : ""}
     ${vid ? `<video class="post-video" src="${esc(vid)}" controls preload="metadata" playsinline></video>` : ""}
     ${post.poll ? `<div class="poll"></div>` : ""}
@@ -1879,7 +1942,7 @@ function createPostCard(post) {
   reactBtn.onclick = () => showPicker(reactBtn, REACTIONS, react);
 
   // Repost / quote repost, and send in a message
-  const repostSource = () => post.repost ? { ...post.repost } : { id: post.id, authorId: post.authorId, authorName: post.authorName, text: post.text || "", fromGroup: !!post.groupId };
+  const repostSource = () => post.repost ? { ...post.repost } : { id: post.id, authorId: post.authorId, authorName: post.authorName, text: post.text || "", fromGroup: !!post.groupId, ...(post.wrapped ? { wrapped: post.wrapped } : {}) };
   card.querySelector(".repost-btn").onclick = () => {
     if (!currentUser) return needLogin();
     const orig = repostSource();
@@ -2259,6 +2322,9 @@ async function openUserProfile(authorId) {
   const embedBtn = document.getElementById("embedProfileBtn");
   embedBtn.style.display = currentUser && currentUser.uid === authorId ? "block" : "none";
   embedBtn.onclick = () => openEmbedDialog(authorId, userData.handle, name);
+  const wrappedBtn = document.getElementById("wrappedProfileBtn");
+  wrappedBtn.style.display = currentUser && currentUser.uid === authorId && wrOpen() ? "block" : "none";
+  wrappedBtn.onclick = () => openWrapped();
   document.getElementById("modalProfileBio").innerHTML = linkify(esc(bio));
   renderNowPlaying(userData.listenbrainz || "");
   document.getElementById("modalHeaderBanner").style.backgroundImage = headerUrl ? `url(${JSON.stringify(headerUrl)})` : 'none';
@@ -2561,7 +2627,7 @@ function openChat(targetUserId, targetUserName) {
       bubble.className = `dm-bubble ${m.senderId === currentUser.uid ? 'sent' : 'received'}`;
       const status = m === lastSent ? (m.read ? " · ✓✓ Seen" : " · ✓ Sent") : "";
       bubble.innerHTML = `
-        ${m.text ? `<div>${linkify(esc(m.text))}</div>` : ""}${sharedCard(m.sharedPost)}
+        ${m.text ? `<div>${linkify(esc(m.text))}</div>` : ""}${sharedCard(m.sharedPost)}${wrappedCardHtml(m.sharedWrapped)}
         <div class="dm-time">${m.timestamp ? formatDate(m.timestamp) : "Just now"}${status}</div>
       `;
       dmBody.appendChild(bubble);
@@ -2758,7 +2824,7 @@ function openDmsDrawer() {
 
     dmItems = conversations.map((c, i) => ({
       kind: "dm", otherId: c.otherId, title: names[i], time: c.timestamp,
-      snippet: c.text || (c.sharedPost ? "📎 Shared a post" : "")
+      snippet: c.text || (c.sharedPost ? "📎 Shared a post" : c.sharedWrapped ? "🎁 Shared a Qlix Wrapped" : "")
     }));
     paint();
   });
@@ -2847,7 +2913,7 @@ function openGroupChat(chatId) {
       bubble.className = `dm-bubble ${mine ? "sent" : "received"}`;
       bubble.innerHTML = `
         ${mine ? "" : `<div class="gc-sender">${esc(m.senderName || "User")}</div>`}
-        ${m.text ? `<div>${linkify(esc(m.text))}</div>` : ""}${sharedCard(m.sharedPost)}
+        ${m.text ? `<div>${linkify(esc(m.text))}</div>` : ""}${sharedCard(m.sharedPost)}${wrappedCardHtml(m.sharedWrapped)}
         <div class="dm-time">${m.timestamp ? formatDate(m.timestamp) : "Just now"}</div>
       `;
       dmBody.appendChild(bubble);
@@ -5255,7 +5321,7 @@ async function deleteGroup() {
 // ================= Quote reposts, sharing to DMs, links =================
 function openRepostDialog(orig, groupId = null) {
   const ta = document.getElementById("repostText"), btn = document.getElementById("repostGo");
-  document.getElementById("repostPreview").innerHTML = `<strong>${esc(orig.authorName)}</strong><div>${renderMentions(orig.text)}</div>`;
+  document.getElementById("repostPreview").innerHTML = `<strong>${esc(orig.authorName)}</strong><div>${renderMentions(orig.text)}</div>${orig.wrapped ? wrappedCardHtml(orig.wrapped) : ""}`;
   const dest = document.getElementById("repostDest"), destRow = document.getElementById("repostDestRow");
   dest.innerHTML = '<option value="">🌐 Main feed</option>';
   myGroupList.forEach(g => { const o = document.createElement("option"); o.value = g.id; o.textContent = "👥 " + (g.name || "Group"); dest.appendChild(o); });
@@ -5289,7 +5355,7 @@ async function doRepost(orig, comment, groupId = null) {
       authorName: u.displayName || currentUser.displayName || currentUser.email,
       authorPic: u.photoURL || currentUser.photoURL || "",
       text: comment, tags: extractTags(comment), timestamp: serverTimestamp(),
-      repost: { id: orig.id, authorId: orig.authorId, authorName: orig.authorName, text: orig.text, ...(orig.fromGroup ? { fromGroup: true } : {}) }
+      repost: { id: orig.id, authorId: orig.authorId, authorName: orig.authorName, text: orig.text, ...(orig.fromGroup ? { fromGroup: true } : {}), ...(wrClean(orig.wrapped) ? { wrapped: wrClean(orig.wrapped) } : {}) }
     };
     if (groupId) data.groupId = groupId;
     await setDoc(ref, data);
@@ -5317,7 +5383,7 @@ document.getElementById("dmBody").addEventListener("click", e => {
 });
 
 // Send a post to someone in a message
-let shareTarget = null, shareTimer;
+let shareTarget = null, shareWrapped = null, shareTimer;
 async function shareSuggestions() {
   const me = currentUser.uid;
   const [f1, f2] = await Promise.all([getDocs(collection(db, "users", me, "following")), getDocs(collection(db, "users", me, "followers"))]);
@@ -5346,20 +5412,21 @@ function renderShareRows(users) {
   });
 }
 async function sendSharedPost(recipientId) {
-  if (!shareTarget || !currentUser) return;
+  if ((!shareTarget && !shareWrapped) || !currentUser) return;
   const note = document.getElementById("shareNote").value.trim().slice(0, 200);
   const name = currentUser.displayName || currentUser.email;
   await addDoc(collection(db, "direct_messages"), {
     participants: [currentUser.uid, recipientId],
     senderId: currentUser.uid, senderName: name,
-    text: note, sharedPost: shareTarget, read: false, timestamp: serverTimestamp()
+    text: note, ...(shareWrapped ? { sharedWrapped: shareWrapped } : { sharedPost: shareTarget }), read: false, timestamp: serverTimestamp()
   });
   await addDoc(collection(db, "notifications"), {
     recipientId, senderId: currentUser.uid, senderName: name,
-    type: "dm", snippet: note || "Shared a post with you", timestamp: serverTimestamp(), read: false
+    type: "dm", snippet: note || (shareWrapped ? "Shared their Qlix Wrapped with you" : "Shared a post with you"), timestamp: serverTimestamp(), read: false
   });
 }
 function openShareDialog(src) {
+  shareWrapped = null; document.getElementById("shareModal").style.zIndex = "";
   const base = (src.repost && !src.text) ? src.repost : src;
   shareTarget = { id: base.id, authorName: base.authorName || "User", text: (base.text || "").slice(0, 140) };
   document.getElementById("sharePreview").innerHTML = `<strong>${esc(shareTarget.authorName)}</strong><div>${esc(shareTarget.text || (base.image ? "(image)" : base.video ? "(video)" : "(post)"))}</div>`;
@@ -5511,6 +5578,347 @@ async function renderEmbed() {
   } catch (e) { msg("Couldn't load this profile right now."); }
 }
 if (EMBED) { renderEmbed(); window.addEventListener("resize", () => { try { parent.postMessage({ type: "qlix-embed-height", height: Math.ceil(document.getElementById("embedRoot").getBoundingClientRect().height) + 2 }, "*"); } catch (e) {} }); }
+
+// ================= Qlix Wrapped =================
+// A story-style yearly recap of the signed-in user's own activity. Everything is computed in the browser
+// from data the app already reads (your posts, the reactions/comments on them, and your followers).
+const WR_GRADS = [["#547538","#1f3312"],["#6d28d9","#be185d"],["#c2410c","#7c2d12"],["#0f766e","#164e63"],["#1d4ed8","#6d28d9"],["#be123c","#7c2d12"],["#15803d","#14532d"],["#a16207","#7c2d12"]];
+const WR_MAX_POSTS = 120;   // most recent posts to scan for reactions/comments
+let wr = null;              // { slides, i, stats, lastFocus, token }
+const WR_OPEN_MONTH = 11;   // Wrapped can be opened only in December (0 = January) and disappears on January 1
+const wrOpen = () => new Date().getMonth() === WR_OPEN_MONTH;
+const wrYear = () => new Date().getFullYear();
+let wrJoinCache = null;      // { at, list } join dates of all members, kept for 10 minutes
+function wrSpanParts(days) {
+  days = Math.max(0, days);
+  if (days < 60) { const n = Math.max(1, Math.round(days)); return { num: String(n), unit: n === 1 ? "day" : "days" }; }
+  if (days < 730) { const n = Math.round(days / 30.44); return { num: String(n), unit: n === 1 ? "month" : "months" }; }
+  return { num: (days / 365.25).toFixed(1), unit: "years" };
+}
+const wrSpan = days => { const p = wrSpanParts(days); return p.num + " " + p.unit; };
+const wrReduced = () => !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+const wrHour = h => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
+const wrTop = obj => Object.entries(obj).sort((a, b) => b[1] - a[1])[0] || null;
+const wrDayNum = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+const wrClip = (t, n) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+const WR_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WR_PERSONAS = { "Night Owl 🦉": [22, 23, 0, 1, 2, 3, 4], "Early Bird 🐦": [5, 6, 7, 8], "Daytime Poster ☀️": [9, 10, 11, 12, 13, 14, 15, 16], "Evening Regular 🌆": [17, 18, 19, 20, 21] };
+
+async function computeWrapped(uid, year) {
+  const start = new Date(year, 0, 1), end = new Date(year + 1, 0, 1);
+  const inYear = t => { const d = t && t.toDate ? t.toDate() : null; return d && d >= start && d < end ? d : null; };
+  const st = { year };
+  try {
+    const us = await getDoc(doc(db, "users", uid));
+    const u = us.exists() ? us.data() : {};
+    st.name = u.displayName || "You"; st.pic = avatarSrc(u.photoURL, st.name);
+    st.joinedMs = u.joined && u.joined.toMillis ? u.joined.toMillis() : 0;
+  } catch (e) { st.name = "You"; st.pic = avatarSrc("", "You"); }
+  if (!st.joinedMs && currentUser && currentUser.uid === uid && currentUser.metadata && currentUser.metadata.creationTime) st.joinedMs = new Date(currentUser.metadata.creationTime).getTime();
+
+  const posts = [];
+  for (const col of ["posts", "gposts"]) {
+    try {
+      const sn = await getDocs(query(collection(db, col), where("authorId", "==", uid)));
+      sn.docs.forEach(d => { const x = d.data(), dt = inYear(x.timestamp); if (dt) posts.push({ ...x, id: d.id, col, dt }); });
+    } catch (e) {}
+  }
+  posts.sort((a, b) => a.dt - b.dt);
+  const originals = posts.filter(p => !p.repost);
+  st.posts = posts.length; st.reposts = posts.length - originals.length;
+  st.words = originals.reduce((n, p) => n + ((p.text || "").trim() ? p.text.trim().split(/\s+/).length : 0), 0);
+  st.media = originals.filter(p => p.image || p.video).length;
+
+  // When you post
+  const months = Array(12).fill(0), wdays = Array(7).fill(0), hours = Array(24).fill(0), days = new Set();
+  posts.forEach(p => { months[p.dt.getMonth()]++; wdays[p.dt.getDay()]++; hours[p.dt.getHours()]++; days.add(wrDayNum(p.dt)); });
+  const maxIdx = a => a.indexOf(Math.max(...a));
+  if (posts.length) {
+    st.busyMonth = new Date(year, maxIdx(months), 1).toLocaleString("en-US", { month: "long" });
+    st.busyMonthN = Math.max(...months);
+    st.busyWeekday = WR_WEEKDAYS[maxIdx(wdays)];
+    st.favHour = maxIdx(hours);
+    st.persona = Object.entries(WR_PERSONAS).map(([k, hs]) => [k, hs.reduce((n, h) => n + hours[h], 0)]).sort((a, b) => b[1] - a[1])[0][0];
+  }
+  const ds = [...days].sort((a, b) => a - b); let longest = 0, run = 0, prev = null;
+  ds.forEach(d => { run = prev !== null && d === prev + 1 ? run + 1 : 1; longest = Math.max(longest, run); prev = d; });
+  st.activeDays = ds.length; st.longest = longest;
+
+  // Hashtags and @mentions you used
+  const tags = {}, ments = {};
+  originals.forEach(p => {
+    const t = p.text || "";
+    (t.match(/#[A-Za-z0-9_]{2,30}/g) || []).forEach(x => { x = x.toLowerCase(); tags[x] = (tags[x] || 0) + 1; });
+    (t.match(/@[A-Za-z0-9_]{2,30}/g) || []).forEach(x => { x = x.toLowerCase(); ments[x] = (ments[x] || 0) + 1; });
+  });
+  st.topTag = wrTop(tags); st.topMention = wrTop(ments);
+
+  // Reactions + comments other people left on your posts
+  const recent = originals.slice(-WR_MAX_POSTS);
+  st.capped = originals.length > WR_MAX_POSTS;
+  const emo = {}, reactors = {}, commenters = {};
+  let rx = 0, cm = 0, topPost = null;
+  for (let i = 0; i < recent.length; i += 20) {
+    await Promise.all(recent.slice(i, i + 20).map(async p => {
+      try {
+        const [ls, cs] = await Promise.all([getDocs(collection(db, p.col, p.id, "likes")), getDocs(collection(db, p.col, p.id, "comments"))]);
+        let l = 0, c = 0;
+        ls.docs.forEach(d => {
+          if (d.id === uid) return;
+          l++; const e = REACTIONS.includes(d.data().emoji) ? d.data().emoji : "❤️";
+          emo[e] = (emo[e] || 0) + 1; reactors[d.id] = (reactors[d.id] || 0) + 1;
+        });
+        cs.docs.forEach(d => { const a = d.data().authorId; if (!a || a === uid) return; c++; commenters[a] = (commenters[a] || 0) + 1; });
+        rx += l; cm += c;
+        const score = l + 2 * c;
+        if (score > 0 && (!topPost || score > topPost.score)) topPost = { p, l, c, score };
+      } catch (e) {}
+    }));
+  }
+  st.rx = rx; st.cm = cm; st.topPost = topPost;
+  st.topEmoji = wrTop(emo) ? wrTop(emo)[0] : "";
+  const who = async entry => {
+    if (!entry) return null;
+    try {
+      const sn = await getDoc(doc(db, "users", entry[0]));
+      const u = sn.exists() ? sn.data() : {}, name = u.displayName || "Someone";
+      return { name, pic: avatarSrc(u.photoURL, name), n: entry[1] };
+    } catch (e) { return null; }
+  };
+  [st.topReactor, st.topCommenter] = await Promise.all([who(wrTop(reactors)), who(wrTop(commenters))]);
+
+  // Followers
+  try {
+    const sn = await getDocs(collection(db, "users", uid, "followers"));
+    st.followers = sn.size; st.newFollowers = sn.docs.filter(d => inYear(d.data().timestamp)).length;
+  } catch (e) { st.followers = null; st.newFollowers = 0; }
+  // How long you've been a member vs. the average Qlix member (only people with a recorded join date count)
+  const now = Date.now();
+  if (st.joinedMs) {
+    st.memberDays = Math.max(0, (now - st.joinedMs) / 86400000);
+    try {
+      if (!wrJoinCache || now - wrJoinCache.at > 600000) {
+        const sn = await getDocs(query(collection(db, "users"), limit(5000)));
+        const list = [];
+        sn.docs.forEach(d => { const j = d.data().joined, ms = j && j.toMillis ? j.toMillis() : 0; if (ms && ms <= now) list.push(ms); });
+        wrJoinCache = { at: now, list };
+      }
+      const list = wrJoinCache.list;
+      if (list.length >= 3) {
+        st.cohort = list.length;
+        st.avgDays = list.reduce((a, j) => a + (now - j), 0) / list.length / 86400000;
+        st.joinedBeforePct = Math.round(100 * list.filter(j => j > st.joinedMs).length / list.length);
+        st.joinRank = list.filter(j => j < st.joinedMs).length + 1;
+      }
+    } catch (e) {}
+  }
+  return st;
+}
+
+function wrBuildSlides(s) {
+  const n = v => Number(v).toLocaleString();
+  const big = v => `<div class="wr-big" data-count="${Number(v)}">${n(v)}</div>`;
+  const L = [];
+  L.push(`<div class="wr-kicker">Qlix Wrapped</div><img class="wr-ava" src="${esc(s.pic)}" alt=""><h2 class="wr-h">${esc(s.name)}, here's your ${s.year} on Qlix</h2><p class="wr-sub">Tap to see how your year went.</p>`);
+
+  if (!s.posts) {
+    L.push(`<div class="wr-kicker">${s.year}</div><h2 class="wr-h">Nothing to wrap up yet</h2><p class="wr-sub">You haven't posted in ${s.year}. Share something and come back, and your Wrapped will be waiting.</p>`);
+  } else {
+    L.push(`<div class="wr-kicker">Your voice</div><p class="wr-sub">You shared</p>${big(s.posts)}<p class="wr-sub">post${s.posts === 1 ? "" : "s"} in ${s.year}</p><p class="wr-note" style="font-size:13px;opacity:.9">${n(s.words)} word${s.words === 1 ? "" : "s"}${s.media ? ` · ${n(s.media)} with photos or video` : ""}${s.reposts ? ` · ${n(s.reposts)} repost${s.reposts === 1 ? "" : "s"}` : ""}${s.words >= 250 ? `<br>That's roughly ${n(Math.round(s.words / 250))} pages of a novel.` : ""}</p>`);
+    L.push(`<div class="wr-kicker">Your rhythm</div><h2 class="wr-h">${esc(s.busyMonth)} was your month</h2><p class="wr-sub">${n(s.busyMonthN)} post${s.busyMonthN === 1 ? "" : "s"} that month, and ${esc(s.busyWeekday)}s are your day.</p><div class="wr-pill">${esc(s.persona)}</div><p class="wr-sub">Your favorite hour to post: ${esc(wrHour(s.favHour))}</p>`);
+    L.push(s.longest >= 2
+      ? `<div class="wr-kicker">Your streak</div>${big(s.longest)}<p class="wr-sub">days in a row, your longest posting streak</p><p class="wr-note" style="font-size:13px;opacity:.9">${n(s.activeDays)} days with a post in total</p>`
+      : `<div class="wr-kicker">Showing up</div>${big(s.activeDays)}<p class="wr-sub">day${s.activeDays === 1 ? "" : "s"} you posted in ${s.year}</p>`);
+    if (s.rx || s.cm) {
+      L.push(`<div class="wr-kicker">Your impact</div>${big(s.rx)}<p class="wr-sub">reaction${s.rx === 1 ? "" : "s"} on your posts</p>${s.topEmoji ? `<div class="wr-emoji">${esc(s.topEmoji)}</div><p class="wr-sub">your most-received reaction</p>` : ""}<p class="wr-sub">plus ${n(s.cm)} comment${s.cm === 1 ? "" : "s"} from other people</p>${s.capped ? `<p class="wr-note">Based on your ${WR_MAX_POSTS} most recent posts.</p>` : ""}`);
+    }
+    if (s.topPost && ((s.topPost.p.text || "").trim() || safeImg(s.topPost.p.image))) {
+      const tp = s.topPost, img = safeImg(tp.p.image);
+      L.push(`<div class="wr-kicker">Your top post</div><div class="wr-quote">${esc(wrClip((tp.p.text || "").trim(), 200))}${img ? `<img src="${img}" alt="Image from your top post">` : ""}</div><p class="wr-sub">${n(tp.l)} reaction${tp.l === 1 ? "" : "s"} · ${n(tp.c)} comment${tp.c === 1 ? "" : "s"}${formatDate(tp.p.timestamp) ? " · " + esc(formatDate(tp.p.timestamp)) : ""}</p>`);
+    }
+    if (s.topReactor || s.topCommenter) {
+      const card = (x, label) => x ? `<div class="wr-person"><img src="${esc(x.pic)}" alt=""><b>${esc(x.name)}</b><span>${label}</span><span>${n(x.n)}×</span></div>` : "";
+      L.push(`<div class="wr-kicker">Your people</div><h2 class="wr-h">Your biggest fans</h2><div class="wr-people">${card(s.topReactor, "most reactions")}${card(s.topCommenter, "most comments")}</div>`);
+    }
+    if (s.topTag || s.topMention) {
+      L.push(`<div class="wr-kicker">Your words</div>${s.topTag ? `<h2 class="wr-h">${esc(s.topTag[0])}</h2><p class="wr-sub">your most-used hashtag (${n(s.topTag[1])}×)</p>` : ""}${s.topMention ? `<div class="wr-pill">${esc(s.topMention[0])}</div><p class="wr-sub">the person you mentioned most (${n(s.topMention[1])}×)</p>` : ""}`);
+    }
+  }
+  if (s.followers) {
+    L.push(s.newFollowers > 0
+      ? `<div class="wr-kicker">Your community</div>${big(s.newFollowers)}<p class="wr-sub">new follower${s.newFollowers === 1 ? "" : "s"} in ${s.year}</p><p class="wr-note" style="font-size:13px;opacity:.9">${n(s.followers)} followers in total</p>`
+      : `<div class="wr-kicker">Your community</div>${big(s.followers)}<p class="wr-sub">follower${s.followers === 1 ? "" : "s"} on Qlix</p>`);
+  }
+  if (s.memberDays !== undefined) {
+    const sp = wrSpanParts(s.memberDays), joined = new Date(s.joinedMs).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    let cmp = "";
+    if (s.avgDays) {
+      const ratio = s.memberDays / s.avgDays, avg = wrSpan(s.avgDays);
+      const label = ratio >= 1.5 ? "OG Member 🏛️" : ratio >= 1 ? "Seasoned Regular 🌿" : "Fresh Face 🌱";
+      const text = ratio >= 1.1 ? `That's ${n(Math.round((ratio - 1) * 100))}% longer than the average member (${avg}).` : ratio <= 0.9 ? `The average member has been here ${avg}, so you're one of the newer faces.` : `Right around the average member, who has been here ${avg}.`;
+      cmp = `<div class="wr-pill">${label}</div><p class="wr-sub">${esc(text)}</p><p class="wr-note">${s.joinedBeforePct > 0 ? `You joined before ${s.joinedBeforePct}% of members · ` : ""}#${n(s.joinRank)} of ${n(s.cohort)} members with a join date</p>`;
+    }
+    L.push(`<div class="wr-kicker">Your Qlix age</div><p class="wr-sub">You've been a member for</p><div class="wr-big">${esc(sp.num)}</div><p class="wr-sub">${esc(sp.unit)}</p><p class="wr-note" style="font-size:13px;opacity:.9">Member since ${esc(joined)}</p>${cmp}`);
+  }
+  const rows = [["Posts", s.posts ? n(s.posts) : ""], ["Reactions received", s.posts ? n(s.rx) : ""], ["Comments received", s.posts ? n(s.cm) : ""], ["New followers", s.followers ? n(s.newFollowers) : ""], ["Longest streak", s.longest ? s.longest + " day" + (s.longest === 1 ? "" : "s") : ""], ["Top reaction", s.topEmoji], ["Posting style", s.persona || ""], ["Member for", s.memberDays !== undefined ? wrSpan(s.memberDays) : ""]].filter(r => r[1] !== "");
+  L.push(`<div class="wr-kicker">That's a wrap</div><h2 class="wr-h">${esc(s.name)}'s ${s.year}</h2>${rows.length ? `<div class="wr-sum">${rows.map(r => `<div><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join("")}</div>` : ""}<div class="wr-actions">${s.posts ? `<button id="wrPost">📝 Post to my feed</button><button id="wrDm">💬 Send in a message</button>` : ""}<button id="wrShare"${s.posts ? ' class="alt"' : ""}>📤 Save image</button><button class="alt" id="wrReplay">↺ Replay</button><button class="alt" id="wrDone">Close</button></div>`);
+  return L;
+}
+
+// What gets stored when a Wrapped is shared: a small snapshot, so shared cards keep showing after the Wrapped itself closes
+function wrSnapshot(s) {
+  return { year: s.year, posts: s.posts || 0, reactions: s.rx || 0, comments: s.cm || 0, newFollowers: s.newFollowers || 0, streak: s.longest || 0, topEmoji: s.topEmoji || "", persona: s.persona || "", memberDays: s.memberDays !== undefined ? Math.round(s.memberDays) : 0, avgMemberDays: s.avgDays ? Math.round(s.avgDays) : 0 };
+}
+function wrClean(w) {   // shared data comes from other people's clients, so validate everything before drawing it
+  if (!w || typeof w !== "object") return null;
+  const num = v => Math.max(0, Math.min(1e9, Math.floor(Number(v) || 0)));
+  const year = num(w.year);
+  if (year < 2020 || year > 2100) return null;
+  return { year, posts: num(w.posts), reactions: num(w.reactions), comments: num(w.comments), newFollowers: num(w.newFollowers), streak: num(w.streak), memberDays: num(w.memberDays), avgMemberDays: num(w.avgMemberDays),
+    topEmoji: typeof w.topEmoji === "string" ? w.topEmoji.slice(0, 8) : "", persona: Object.prototype.hasOwnProperty.call(WR_PERSONAS, w.persona) ? w.persona : "" };
+}
+function wrappedCardHtml(raw) {
+  const w = wrClean(raw);
+  if (!w) return "";
+  const t = (v, l) => v ? `<div><b>${Number(v).toLocaleString()}</b><span>${l}</span></div>` : "";
+  const tiles = t(w.posts, "posts") + t(w.reactions, "reactions") + t(w.newFollowers, "new followers") + t(w.streak, "day streak");
+  const foot = [w.topEmoji ? "Top reaction " + esc(w.topEmoji) : "", w.persona ? esc(w.persona) : "", w.memberDays ? "Member for " + esc(wrSpan(w.memberDays)) + (w.avgMemberDays ? " (average " + esc(wrSpan(w.avgMemberDays)) + ")" : "") : ""].filter(Boolean).join(" · ");
+  return `<div class="wr-card"><div class="wr-card-title">🎁 Qlix Wrapped ${w.year}</div>${tiles ? `<div class="wr-card-grid">${tiles}</div>` : ""}${foot ? `<div class="wr-card-foot">${foot}</div>` : ""}</div>`;
+}
+
+function wrShow(i) {
+  if (!wr) return;
+  const last = wr.slides.length - 1;
+  wr.i = Math.max(0, Math.min(last, i));
+  const idx = wr.i, ov = document.getElementById("wrappedOverlay"), stage = document.getElementById("wrStage");
+  const g = idx === 0 ? WR_GRADS[0] : WR_GRADS[(idx % (WR_GRADS.length - 1)) + 1];
+  ov.style.background = `linear-gradient(160deg, ${g[0]}, ${g[1]})`;
+  stage.innerHTML = `<div class="wr-slide">${wr.slides[idx]}</div>`;
+  document.getElementById("wrBars").innerHTML = wr.slides.map((_, k) => `<span class="wr-bar${k < idx ? " done" : ""}${k === idx ? " active" : ""}${k === last ? " last" : ""}"><i></i></span>`).join("");
+  const fill = document.querySelector("#wrBars .wr-bar.active i");
+  if (fill && idx < last && !wrReduced()) fill.addEventListener("animationend", () => { if (wr && wr.i === idx) wrShow(idx + 1); }, { once: true });
+  stage.querySelectorAll("[data-count]").forEach(el => {
+    const target = Number(el.dataset.count);
+    if (wrReduced() || target < 2) return;
+    const t0 = performance.now(), dur = 900;
+    (function tick(t) {
+      const k = Math.min(1, (t - t0) / dur);
+      el.textContent = Math.round(target * (1 - Math.pow(1 - k, 3))).toLocaleString();
+      if (k < 1 && el.isConnected) requestAnimationFrame(tick);
+    })(t0);
+  });
+  const on = (id, fn) => { const b = stage.querySelector("#" + id); if (b) b.addEventListener("click", fn); };
+  on("wrShare", wrShareImage); on("wrReplay", () => wrShow(0)); on("wrDone", closeWrapped);
+  on("wrPost", () => wrPostToFeed(stage.querySelector("#wrPost"))); on("wrDm", () => openWrappedShareDialog(wrSnapshot(wr.stats)));
+}
+function wrCanvasImage(s) {
+  const W = 1080, H = 1920, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"), F = "Comfortaa, system-ui, sans-serif";
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, "#547538"); g.addColorStop(1, "#1f3312");
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "alphabetic";
+  x.globalAlpha = .85; x.font = `700 42px ${F}`; x.fillText("QLIX WRAPPED", W / 2, 230); x.globalAlpha = 1;
+  x.font = `800 150px ${F}`; x.fillText(String(s.year), W / 2, 410);
+  x.font = `700 54px ${F}`; x.fillText(wrClip(s.name, 24), W / 2, 510);
+  const rows = [["Posts", s.posts ? Number(s.posts).toLocaleString() : ""], ["Reactions received", s.posts ? Number(s.rx).toLocaleString() : ""], ["Comments received", s.posts ? Number(s.cm).toLocaleString() : ""], ["New followers", s.followers ? Number(s.newFollowers).toLocaleString() : ""], ["Longest streak", s.longest ? s.longest + (s.longest === 1 ? " day" : " days") : ""], ["Top reaction", s.topEmoji], ["Member for", s.memberDays !== undefined ? wrSpan(s.memberDays) : ""]].filter(r => r[1] !== "");
+  let y = 700;
+  rows.forEach(r => {
+    x.textAlign = "left"; x.font = `600 42px ${F}`; x.globalAlpha = .9; x.fillText(r[0], 120, y);
+    x.globalAlpha = 1; x.textAlign = "right"; x.font = `800 56px ${F}`; x.fillText(r[1], W - 120, y);
+    x.globalAlpha = .2; x.fillRect(120, y + 40, W - 240, 2); x.globalAlpha = 1; y += 150;
+  });
+  if (s.persona) { x.textAlign = "center"; x.font = `700 56px ${F}`; x.fillText(s.persona, W / 2, Math.max(y + 70, 1560)); }
+  x.textAlign = "center"; x.globalAlpha = .7; x.font = `600 36px ${F}`; x.fillText("Made with Qlix", W / 2, H - 110); x.globalAlpha = 1;
+  return c;
+}
+async function wrShareImage() {
+  if (!wr || !wr.stats) return;
+  try {
+    const blob = await new Promise(r => wrCanvasImage(wr.stats).toBlob(r, "image/png"));
+    if (!blob) throw new Error("no image");
+    const file = new File([blob], `qlix-wrapped-${wr.stats.year}.png`, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: `My ${wr.stats.year} on Qlix` }); return; }
+      catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast("Image saved");
+  } catch (e) { toast("Couldn't make the image"); }
+}
+async function openWrapped() {
+  if (!currentUser) return needLogin();
+  if (!wrOpen()) return toast("Qlix Wrapped isn't open right now.");
+  const ov = document.getElementById("wrappedOverlay");
+  const token = Math.random();
+  wr = { slides: [`<div class="wr-kicker">Qlix Wrapped</div><h2 class="wr-h">Counting up your year…</h2><p class="wr-sub">This only takes a few seconds.</p>`], i: 0, stats: null, lastFocus: document.activeElement, token };
+  ov.hidden = false; document.body.style.overflow = "hidden";
+  wrShow(0);
+  document.getElementById("wrClose").focus();
+  try {
+    const stats = await computeWrapped(currentUser.uid, wrYear());
+    if (!wr || wr.token !== token) return;   // closed while loading
+    wr.stats = stats; wr.slides = wrBuildSlides(stats); wrShow(0);
+  } catch (e) { closeWrapped(); toast("Couldn't build your Wrapped right now"); }
+}
+function closeWrapped() {
+  const ov = document.getElementById("wrappedOverlay");
+  ov.hidden = true; ov.classList.remove("wr-paused"); document.body.style.overflow = "";
+  const back = wr && wr.lastFocus; wr = null;
+  if (back && back.focus) try { back.focus(); } catch (e) {}
+}
+async function wrPostToFeed(btn) {
+  if (!wr || !wr.stats || !currentUser || wr.posted) return;
+  if (btn) btn.disabled = true;
+  try {
+    const u = (await getDoc(doc(db, "users", currentUser.uid))).data() || {};
+    const ref = doc(collection(db, "posts"));
+    newestId = ref.id;
+    const data = {
+      authorId: currentUser.uid,
+      authorName: u.displayName || currentUser.displayName || currentUser.email,
+      authorPic: u.photoURL || currentUser.photoURL || "",
+      text: `🎁 My ${wr.stats.year} Qlix Wrapped`, tags: [], timestamp: serverTimestamp(),
+      wrapped: wrSnapshot(wr.stats)
+    };
+    await setDoc(ref, data);
+    if (wr) wr.posted = true;
+    if (btn) btn.textContent = "Posted ✓";
+    toast("Posted to your feed!");
+    if (feedMode === "all" || feedMode === "following") feedEl.prepend(createPostCard({ id: ref.id, ...data, timestamp: new Date() }));
+  } catch (e) { if (btn) btn.disabled = false; toast("Couldn't post your Wrapped."); }
+}
+function openWrappedShareDialog(w) {
+  if (!currentUser) return needLogin();
+  shareTarget = null; shareWrapped = w;
+  document.getElementById("sharePreview").innerHTML = wrappedCardHtml(w);
+  document.getElementById("shareNote").value = "";
+  document.getElementById("shareSearch").value = "";
+  const list = document.getElementById("shareList");
+  list.innerHTML = "<p style='font-size:13px;'>Loading…</p>";
+  const m = document.getElementById("shareModal");
+  m.style.zIndex = 400;   // sits above the full-screen Wrapped
+  m.classList.add("open");
+  shareSuggestions().then(renderShareRows).catch(() => { list.innerHTML = "<p style='font-size:13px; opacity:.7;'>Couldn't load people. Search a @handle above.</p>"; });
+}
+(function wireWrapped() {
+  const ov = document.getElementById("wrappedOverlay");
+  document.getElementById("wrClose").addEventListener("click", closeWrapped);
+  let heldAt = 0;
+  [["wrPrev", -1], ["wrNext", 1]].forEach(([id, dir]) => {
+    const b = document.getElementById(id);
+    b.addEventListener("pointerdown", () => { heldAt = performance.now(); ov.classList.add("wr-paused"); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, () => ov.classList.remove("wr-paused")));
+    b.addEventListener("click", () => { if (wr && performance.now() - heldAt < 300) wrShow(wr.i + dir); });
+  });
+  document.addEventListener("keydown", e => {
+    if (!wr || document.getElementById("shareModal").classList.contains("open")) return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeWrapped(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); wrShow(wr.i + 1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); wrShow(wr.i - 1); }
+  }, true);
+})();
 </script>
 
 <script type="module" src="account-switcher.js"></script>
