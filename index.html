@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#547538">
 <link rel="icon" href="icon-192.png">
 <script>try{var _t=localStorage.getItem("qlixTheme");if(_t==="patco"){_t="metallic";localStorage.setItem("qlixTheme",_t);}if(_t&&_t!=="default")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
+<script>try{if(new URLSearchParams(location.search).has("embed"))document.documentElement.classList.add("qlix-embed");}catch(e){}</script>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -746,8 +747,51 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 #installBanner span{ flex:1; }
 #installBanner button{ background:rgba(255,255,255,.2); color:#fff; border:none; border-radius:8px; padding:6px 10px; cursor:pointer; font-family:inherit; }
 </style>
+<style id="embedStyles">
+/* ===== Embed my profile ===== */
+html.qlix-embed body > *:not(#embedRoot){ display:none !important; }
+html.qlix-embed body{ background:transparent !important; overflow-x:hidden; }
+#embedRoot{ display:none; }
+html.qlix-embed #embedRoot{ display:block; }
+.eb-card{ --eb-bg:#fff; --eb-text:#1d1d1d; --eb-sub:#666; --eb-line:rgba(0,0,0,.1); --eb-soft:rgba(0,0,0,.05); --eb-accent:#547538; --eb-btn:#547538; --eb-btntext:#fff;
+  box-sizing:border-box; background:var(--eb-bg); color:var(--eb-text); border-radius:16px; overflow:hidden; font-family:var(--t-font,'Comfortaa',sans-serif); border:1px solid var(--eb-line); }
+.eb-card[data-th="green"]{ --eb-bg:#547538; --eb-text:#fff; --eb-sub:rgba(255,255,255,.78); --eb-line:rgba(255,255,255,.2); --eb-soft:rgba(255,255,255,.14); --eb-accent:#fff; --eb-btn:#fff; --eb-btntext:#547538; }
+.eb-card[data-th="dark"]{ --eb-bg:#1c1f1a; --eb-text:#f1f1f1; --eb-sub:#aab0a4; --eb-line:rgba(255,255,255,.12); --eb-soft:rgba(255,255,255,.07); --eb-accent:#8fbf62; --eb-btn:#8fbf62; --eb-btntext:#14210a; }
+.eb-banner{ height:78px; background:#6f9a4b center/cover no-repeat; }
+.eb-card[data-th="dark"] .eb-banner{ background-color:#3b5226; }
+.eb-top{ display:flex; align-items:flex-end; gap:12px; padding:0 16px; margin-top:-30px; }
+.eb-avatar{ width:64px; height:64px; border-radius:50%; object-fit:cover; background:#ccc; border:3px solid var(--eb-bg); flex:none; }
+.eb-body{ padding:8px 16px 14px; }
+.eb-name{ font-size:17px; font-weight:700; line-height:1.2; word-break:break-word; }
+.eb-handle{ font-size:12px; color:var(--eb-sub); margin-top:2px; }
+.eb-stats{ display:flex; gap:16px; margin:10px 0 8px; font-size:11px; color:var(--eb-sub); }
+.eb-stats strong{ display:block; font-size:15px; color:var(--eb-text); }
+.eb-bio{ font-size:13px; line-height:1.4; white-space:pre-line; word-break:break-word; margin:0 0 12px; }
+.eb-bio a{ color:var(--eb-accent); }
+.eb-btn{ display:inline-block; background:var(--eb-btn); color:var(--eb-btntext); font-weight:700; font-size:13px; text-decoration:none; padding:8px 14px; border-radius:12px; }
+.eb-posts{ display:flex; flex-direction:column; gap:8px; margin-top:14px; }
+.eb-post{ background:var(--eb-soft); border-radius:12px; padding:9px 11px; font-size:12.5px; line-height:1.4; word-break:break-word; }
+.eb-post .eb-text{ white-space:pre-line; }
+.eb-post .eb-when{ display:block; font-size:10px; color:var(--eb-sub); margin-top:4px; }
+.eb-post img{ display:block; max-width:100%; max-height:150px; border-radius:8px; margin-top:6px; }
+.eb-label{ font-size:11px; font-weight:700; color:var(--eb-sub); margin-top:14px; }
+.eb-foot{ text-align:center; font-size:10px; color:var(--eb-sub); padding:0 0 10px; }
+.eb-foot a{ color:inherit; }
+.eb-msg{ padding:28px 16px; text-align:center; font-size:13px; }
+/* generator dialog */
+.eg-body{ text-align:left; padding-top:34px; display:flex; flex-direction:column; gap:8px; max-height:86vh; overflow-y:auto; }
+.eg-body label{ font-size:11px; font-weight:bold; color:#444; }
+.eg-row{ display:flex; gap:8px; flex-wrap:wrap; }
+.eg-row > div{ flex:1; min-width:110px; display:flex; flex-direction:column; gap:3px; }
+.eg-body select, .eg-body input[type="text"]{ padding:8px 10px; border-radius:10px; border:1px solid #ddd; background:#f5f5f5; font-family:inherit; font-size:12px; width:100%; box-sizing:border-box; }
+.eg-code{ width:100%; box-sizing:border-box; min-height:96px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; padding:8px; border-radius:10px; border:1px solid #ddd; background:#f5f5f5; resize:vertical; margin:0; }
+.eg-preview{ width:100%; border:1px dashed #ccc; border-radius:12px; height:380px; background:#fafafa; }
+.eg-check{ display:flex; align-items:center; gap:6px; font-weight:normal !important; font-size:12px !important; }
+body.dark .eg-body label{ color:#ccc; }
+</style>
 </head>
 <body>
+<div id="embedRoot"></div>
 <a class="skip-link" href="#feed">Skip to posts</a>
 <div id="offlineBar" role="status">You're offline. Some things may not load or send until you reconnect.</div>
 
@@ -945,6 +989,7 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
       <button class="btn btn-sm" id="settingsBtn" style="width: 100%; display: none; background: #eee;">⚙ Settings</button>
 
       <button class="btn btn-sm" id="shareProfileBtn" style="width:100%; background:#eee;">🔗 Copy profile link</button>
+      <button class="btn btn-sm" id="embedProfileBtn" style="width:100%; display:none; background:#eee;">🧩 Embed my profile</button>
       <button class="btn btn-sm" id="modalMuteBtn" style="width:100%; display:none; background:#eee;">Mute user</button>
       <button class="btn btn-sm" id="modalBlockBtn" style="width:100%; display:none; background:#eee;">Block user</button>
 
@@ -1115,6 +1160,27 @@ body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
   </div></div></div>
 
 
+<!-- Embed my profile -->
+<div class="modal-overlay" id="embedModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
+  <div class="modal-body eg-body">
+    <h3 style="margin:0;">🧩 Embed my profile</h3>
+    <div style="font-size:12px; color:#666;">Put your Qlix profile card on your own website. Paste a Qlix profile link, pick a look, and copy the code.</div>
+    <label for="egLink">Qlix profile link</label>
+    <input type="text" id="egLink" autocomplete="off" placeholder="Paste a profile link (…#user-yourhandle)">
+    <div class="eg-row">
+      <div><label for="egTheme">Theme</label><select id="egTheme"><option value="green">Qlix green</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+      <div><label for="egPosts">Recent posts</label><select id="egPosts"><option value="0">None</option><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></div>
+      <div><label for="egWidth">Max width (px)</label><input type="text" id="egWidth" value="420" inputmode="numeric"></div>
+    </div>
+    <label class="eg-check"><input type="checkbox" id="egAuto" checked> Auto-fit height (adds a tiny script)</label>
+    <div id="egStatus" class="status-msg"></div>
+    <label for="egCode">Your embed code</label>
+    <textarea class="eg-code" id="egCode" readonly></textarea>
+    <button class="btn primary" id="egCopy" style="background:#547538; color:#fff;">Copy code</button>
+    <label>Preview</label>
+    <iframe class="eg-preview" id="egPreview" title="Embed preview"></iframe>
+  </div></div></div>
+
 <!-- Start an individual direct chat -->
 <div class="modal-overlay" id="dmNewModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:34px;">
@@ -1252,6 +1318,8 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
 const googleProvider = new GoogleAuthProvider();
+const EMBED_PARAMS = new URLSearchParams(location.search);
+const EMBED = EMBED_PARAMS.get("embed");   // set when this page is shown inside someone else's website
 
 // ================================================================
 //  APP INFO  -  to release a new version, edit ONLY this block.
@@ -2188,6 +2256,9 @@ async function openUserProfile(authorId) {
   const shareBtn = document.getElementById("shareProfileBtn");
   shareBtn.textContent = currentUser && currentUser.uid === authorId ? "🔗 Share my profile" : "🔗 Copy profile link";
   shareBtn.onclick = () => copyLink(profileLink(authorId, userData.handle), name);
+  const embedBtn = document.getElementById("embedProfileBtn");
+  embedBtn.style.display = currentUser && currentUser.uid === authorId ? "block" : "none";
+  embedBtn.onclick = () => openEmbedDialog(authorId, userData.handle, name);
   document.getElementById("modalProfileBio").innerHTML = linkify(esc(bio));
   renderNowPlaying(userData.listenbrainz || "");
   document.getElementById("modalHeaderBanner").style.backgroundImage = headerUrl ? `url(${JSON.stringify(headerUrl)})` : 'none';
@@ -3137,6 +3208,7 @@ function listenForNotifications() {
 // Auth State Handling
 onAuthStateChanged(auth, async (user) => {
   currentUser = user;
+  if (EMBED) return;   // embed mode renders its own card, not the full app
   const userInfo = document.getElementById("userInfo");
   const composer = document.getElementById("composer");
   const openAuthModalBtn = document.getElementById("openAuthModalBtn");
@@ -5317,6 +5389,128 @@ document.addEventListener("click", e => {
     location.hash = a.href.slice(base.length + 1);
   }
 });
+
+// ================= Embed my profile =================
+// Embed mode:  index.html?embed=id-<uid>  (or user-<handle>)  &theme=green|light|dark  &posts=0-5
+// The generator dialog builds an <iframe> that points at that URL.
+function embedBaseUrl() { return location.origin + location.pathname; }
+function parseProfileRef(input) {
+  const v = String(input || "").trim();
+  let m = v.match(/#id-([A-Za-z0-9]+)/); if (m) return { kind: "id", value: m[1] };
+  m = v.match(/#user-([A-Za-z0-9_]+)/); if (m) return { kind: "user", value: m[1].toLowerCase() };
+  m = v.match(/[?&]embed=(?:id-([A-Za-z0-9]+)|user-([A-Za-z0-9_]+))/);
+  if (m) return m[1] ? { kind: "id", value: m[1] } : { kind: "user", value: m[2].toLowerCase() };
+  m = v.match(/^@?([A-Za-z0-9_]{2,})$/); if (m) return { kind: "user", value: m[1].toLowerCase() };
+  return null;
+}
+async function resolveProfileRef(ref) {
+  if (!ref) return null;
+  if (ref.kind === "id") return ref.value;
+  const sn = await getDocs(query(collection(db, "users"), where("handle", "==", ref.value), limit(1)));
+  return sn.empty ? null : sn.docs[0].id;
+}
+function embedSrc(uid, theme, posts) {
+  const q = new URLSearchParams({ embed: "id-" + uid });
+  if (theme && theme !== "green") q.set("theme", theme);
+  if (posts !== 3) q.set("posts", String(posts));
+  return embedBaseUrl() + "?" + q.toString();
+}
+let egTimer = 0, egToken = 0, egName = "";
+function openEmbedDialog(uid, handle, name) {
+  egName = name || "";
+  const link = document.getElementById("egLink");
+  link.value = profileLink(uid, handle);
+  document.getElementById("embedModal").classList.add("open");
+  buildEmbedCode();
+}
+async function buildEmbedCode() {
+  const my = ++egToken;
+  const status = document.getElementById("egStatus"), code = document.getElementById("egCode"), prev = document.getElementById("egPreview");
+  const ref = parseProfileRef(document.getElementById("egLink").value);
+  status.className = "status-msg";
+  if (!ref) { status.textContent = "Paste a Qlix profile link (it ends in #user-handle)."; status.classList.add("error"); code.value = ""; return; }
+  status.textContent = "Checking profile…";
+  let uid = null;
+  try { uid = await resolveProfileRef(ref); } catch (e) {}
+  if (my !== egToken) return;
+  if (!uid) { status.textContent = "Couldn't find that profile."; status.classList.add("error"); code.value = ""; return; }
+  let nm = egName;
+  try { const sn = await getDoc(doc(db, "users", uid)); if (sn.exists()) nm = sn.data().displayName || nm; } catch (e) {}
+  if (my !== egToken) return;
+  status.textContent = "";
+  const theme = document.getElementById("egTheme").value;
+  const posts = parseInt(document.getElementById("egPosts").value, 10) || 0;
+  const w = Math.max(240, Math.min(900, parseInt(document.getElementById("egWidth").value, 10) || 420));
+  const auto = document.getElementById("egAuto").checked;
+  const src = embedSrc(uid, theme, posts);
+  const h = 250 + posts * 95;
+  const id = "qlix-embed-" + uid.slice(0, 6);
+  let html = `<iframe id="${id}" src="${src}" width="100%" height="${h}" style="border:0; max-width:${w}px; border-radius:16px;" loading="lazy" title="Qlix profile: ${esc(nm || "profile")}"></iframe>`;
+  if (auto) html += `\n<script>window.addEventListener("message",function(e){var d=e.data,f=document.getElementById("${id}");if(f&&d&&d.type==="qlix-embed-height"&&e.source===f.contentWindow)f.style.height=d.height+"px";});<\/script>`;
+  code.value = html;
+  if (prev.dataset.src !== src) { prev.dataset.src = src; prev.src = src; }
+}
+function scheduleEmbedBuild() { clearTimeout(egTimer); egTimer = setTimeout(buildEmbedCode, 300); }
+["egLink", "egWidth"].forEach(id => document.getElementById(id).addEventListener("input", scheduleEmbedBuild));
+["egTheme", "egPosts", "egAuto"].forEach(id => document.getElementById(id).addEventListener("change", buildEmbedCode));
+document.getElementById("egCopy").addEventListener("click", async () => {
+  const code = document.getElementById("egCode");
+  if (!code.value) return;
+  try { await navigator.clipboard.writeText(code.value); toast("Embed code copied"); }
+  catch (e) { code.select(); try { document.execCommand("copy"); toast("Embed code copied"); } catch (e2) { toast("Press Ctrl/Cmd+C to copy"); } }
+});
+
+async function renderEmbed() {
+  const root = document.getElementById("embedRoot");
+  const th = ["green", "light", "dark"].includes(EMBED_PARAMS.get("theme")) ? EMBED_PARAMS.get("theme") : "green";
+  const nPosts = Math.max(0, Math.min(5, parseInt(EMBED_PARAMS.get("posts"), 10) >= 0 ? parseInt(EMBED_PARAMS.get("posts"), 10) : 3));
+  const reportHeight = () => { try { parent.postMessage({ type: "qlix-embed-height", height: Math.ceil(root.getBoundingClientRect().height) + 2 }, "*"); } catch (e) {} };
+  const msg = t => { root.innerHTML = `<div class="eb-card" data-th="${th}"><div class="eb-msg">${esc(t)}</div></div>`; reportHeight(); };
+  const ref = parseProfileRef(EMBED.includes("-") ? "#" + EMBED : "@" + EMBED);
+  if (!ref) return msg("This Qlix embed link isn't valid.");
+  msg("Loading…");
+  try {
+    const uid = await resolveProfileRef(ref);
+    if (!uid) return msg("That Qlix profile wasn't found.");
+    const snap = await getDoc(doc(db, "users", uid));
+    if (!snap.exists()) return msg("That Qlix profile wasn't found.");
+    const u = snap.data() || {};
+    await verifiedReady;
+    const name = u.displayName || "User";
+    document.title = name + " on Qlix";
+    const link = profileLink(uid, u.handle);
+    const [fo, fg, ps] = await Promise.all([
+      getDocs(collection(db, "users", uid, "followers")).then(x => x.size).catch(() => null),
+      getDocs(collection(db, "users", uid, "following")).then(x => x.size).catch(() => null),
+      getDocs(query(collection(db, "posts"), where("authorId", "==", uid))).then(x => x.docs.map(d => ({ id: d.id, ...d.data() }))).catch(() => null)
+    ]);
+    const posts = (ps || []).sort((a, b) => (b.timestamp?.toMillis?.() || 0) - (a.timestamp?.toMillis?.() || 0));
+    const stat = (n, l) => n === null ? "" : `<div><strong>${n}</strong>${l}</div>`;
+    const headerUrl = typeof u.headerUrl === "string" && /^(https?:|data:image\/)/.test(u.headerUrl) ? u.headerUrl : "";
+    const sub = [u.handle ? "@" + u.handle : "", (u.pronouns || "").trim()].filter(Boolean).join(" · ");
+    const recent = posts.filter(p => !p.repost || p.text).slice(0, nPosts).map(p => {
+      const img = safeImg(p.image), txt = (p.text || "").slice(0, 220) + ((p.text || "").length > 220 ? "…" : "");
+      return `<div class="eb-post"><span class="eb-text">${esc(txt)}</span>${img ? `<img src="${img}" alt="Image attached to post">` : ""}<span class="eb-when">${esc(formatDate(p.timestamp))}</span></div>`;
+    }).join("");
+    root.innerHTML = `<div class="eb-card" data-th="${th}">
+      <div class="eb-banner"${headerUrl ? ` style="background-image:url(${JSON.stringify(headerUrl).replace(/"/g, "&quot;")})"` : ""}></div>
+      <div class="eb-top"><img class="eb-avatar" src="${esc(avatarSrc(u.photoURL, name))}" alt="${esc(name)}"></div>
+      <div class="eb-body">
+        <div class="eb-name">${esc(name)}${vbadge(uid)}</div>
+        ${sub ? `<div class="eb-handle">${esc(sub)}</div>` : ""}
+        <div class="eb-stats">${stat(fo, "Followers")}${stat(fg, "Following")}${stat(ps ? posts.length : null, "Posts")}</div>
+        ${u.bio ? `<div class="eb-bio">${linkify(esc(u.bio))}</div>` : ""}
+        <a class="eb-btn" href="${esc(link)}" target="_blank" rel="noopener">View on Qlix</a>
+        ${recent ? `<div class="eb-label">Recent posts</div><div class="eb-posts">${recent}</div>` : ""}
+      </div>
+      <div class="eb-foot">Powered by <a href="${esc(embedBaseUrl())}" target="_blank" rel="noopener">Qlix</a></div>
+    </div>`;
+    root.querySelectorAll("a").forEach(a => { a.target = "_blank"; a.rel = "noopener"; });
+    root.querySelectorAll("img").forEach(i => i.addEventListener("load", reportHeight));
+    reportHeight();
+  } catch (e) { msg("Couldn't load this profile right now."); }
+}
+if (EMBED) { renderEmbed(); window.addEventListener("resize", () => { try { parent.postMessage({ type: "qlix-embed-height", height: Math.ceil(document.getElementById("embedRoot").getBoundingClientRect().height) + 2 }, "*"); } catch (e) {} }); }
 </script>
 
 <script type="module" src="account-switcher.js"></script>
