@@ -1835,7 +1835,7 @@ function createPostCard(post) {
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast("Link copied")).catch(() => prompt("Copy this link:", url));
   };
 
-  // Comments (replies to replies are stored flat in the same collection, linked by parentId)
+  // Comments (nested replies are also stored here, linked by parentId)
   const postComment = async (text, parent) => {
     try {
       const userSnap = await getDoc(doc(db, "users", currentUser.uid));
