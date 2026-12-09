@@ -15,7 +15,7 @@ The apps aren't code-signed yet, so your computer may show a warning the first t
 - **Windows:** click **More info → Run anyway**.
 - **Mac:** unzip, then right-click `Qlix.app` and choose **Open** (or use **System Settings → Privacy & Security → Open Anyway**).
 
-**Current version:** 2.2
+**Current version:** 2.3
 
 ## Features
 
