@@ -1055,7 +1055,7 @@ body.dark .eg-body label{ color:#ccc; }
 
       <div id="adminActions" style="display:none; gap:6px; width:100%;"><button class="btn btn-sm" id="verifyBtn" style="flex:1;">Verify ✔</button><button class="btn btn-sm btn-danger" id="banBtn" style="flex:1;">Ban</button></div>
 
-      <!--what the hell is this code i was writing like a year agoooo genuinely why did i use profile pic urls fahhhh!-->
+      <!--what the hell is this code i was writing like a year agoooo!-->
       <div class="edit-form" id="editForm"> 
         <label>
           Profile Picture Image URL 
@@ -1615,7 +1615,7 @@ const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","
 let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
 const verifiedReady = Promise.all([
   getDocs(collection(db, "verified")).then(sn => { verifiedIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
-  // moderators = everyone in the "admins" collection (needs public read in the Firestore rules)
+  // moderators = everyone in the "admins" collection (morgan set the read to public in the Firestore rules)
   getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {})
 ]);
 // Posts/comments store the author's picture at the time they were written, so look up the current one.
