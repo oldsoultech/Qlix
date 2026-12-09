@@ -840,6 +840,8 @@ body.dark .eg-body label{ color:#ccc; }
 .wr-card-grid b{display:block;font-size:18px;}
 .wr-card-grid span{font-size:11px;opacity:.85;}
 .wr-card-foot{margin-top:8px;font-size:12px;opacity:.92;}
+.wr-prompt{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:120;max-width:92vw;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;background:linear-gradient(160deg,#547538,#1f3312);color:#fff;padding:10px 14px;border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.3);font-size:13px;font-family:var(--t-font,'Comfortaa',sans-serif);}
+.wr-prompt[hidden]{display:none;}
 </style>
 </head>
 <body>
@@ -1212,6 +1214,13 @@ body.dark .eg-body label{ color:#ccc; }
     <div id="shareList"></div>
   </div></div></div>
 
+
+<!-- Qlix Wrapped: "it's out" prompt -->
+<div class="wr-prompt" id="wrappedPrompt" role="region" aria-label="Qlix Wrapped" hidden>
+  <span>🎁 <strong id="wrappedPromptText">Your Qlix Wrapped is here!</strong></span>
+  <button class="btn btn-sm" id="wrappedPromptGo" style="background:#fff;color:#1f3312;font-weight:700;">See it</button>
+  <button class="btn btn-sm" id="wrappedPromptLater" style="background:transparent;color:#fff;">Later</button>
+</div>
 
 <!-- Qlix Wrapped -->
 <div class="wr-overlay" id="wrappedOverlay" role="dialog" aria-modal="true" aria-label="Qlix Wrapped" hidden>
@@ -3326,10 +3335,13 @@ onAuthStateChanged(auth, async (user) => {
     listenMyGroups();
     maybeOnboard();
     setTimeout(maybeNotifPrompt, 4000);
+    wrSeenYear = Number(userData.wrappedSeen) || 0;
+    setTimeout(maybeWrappedPrompt, 3000);
   } else {
     obClose();
     updateAppBadge(0);
     document.getElementById("notifBanner").style.display = "none";
+    document.getElementById("wrappedPrompt").hidden = true; wrSeenYear = 0;
     blockedIds = new Set();
     if (muteUnsub) { muteUnsub(); muteUnsub = null; }
     mutedIds = new Set();
@@ -5588,6 +5600,7 @@ let wr = null;              // { slides, i, stats, lastFocus, token }
 const WR_OPEN_MONTH = 11;   // Wrapped can be opened only in December (0 = January) and disappears on January 1
 const wrOpen = () => new Date().getMonth() === WR_OPEN_MONTH;
 const wrYear = () => new Date().getFullYear();
+let wrSeenYear = 0;          // the year whose Wrapped this person has already opened (saved on their profile)
 let wrJoinCache = null;      // { at, list } join dates of all members, kept for 10 minutes
 function wrSpanParts(days) {
   days = Math.max(0, days);
@@ -5850,6 +5863,7 @@ async function wrShareImage() {
 async function openWrapped() {
   if (!currentUser) return needLogin();
   if (!wrOpen()) return toast("Qlix Wrapped isn't open right now.");
+  wrMarkSeen();
   const ov = document.getElementById("wrappedOverlay");
   const token = Math.random();
   wr = { slides: [`<div class="wr-kicker">Qlix Wrapped</div><h2 class="wr-h">Counting up your year…</h2><p class="wr-sub">This only takes a few seconds.</p>`], i: 0, stats: null, lastFocus: document.activeElement, token };
@@ -5868,6 +5882,30 @@ function closeWrapped() {
   const back = wr && wr.lastFocus; wr = null;
   if (back && back.focus) try { back.focus(); } catch (e) {}
 }
+function wrMarkSeen() {
+  const y = wrYear();
+  document.getElementById("wrappedPrompt").hidden = true;
+  if (!currentUser || wrSeenYear === y) return;
+  wrSeenYear = y;
+  try { localStorage.setItem("qlixWrSeen-" + currentUser.uid, String(y)); } catch (e) {}
+  setDoc(doc(db, "users", currentUser.uid), { wrappedSeen: y }, { merge: true }).catch(() => {});
+}
+function maybeWrappedPrompt() {
+  if (!currentUser || obOpen || wr || !wrOpen()) return;
+  const y = wrYear();
+  if (wrSeenYear === y) return;
+  try {
+    if (localStorage.getItem("qlixWrSeen-" + currentUser.uid) === String(y)) return;
+    if (sessionStorage.getItem("qlixWrLater") === String(y)) return;   // "Later" hides it until the next visit
+  } catch (e) {}
+  document.getElementById("wrappedPromptText").textContent = `Your ${y} Qlix Wrapped is here!`;
+  document.getElementById("wrappedPrompt").hidden = false;
+}
+document.getElementById("wrappedPromptGo").addEventListener("click", () => { document.getElementById("wrappedPrompt").hidden = true; openWrapped(); });
+document.getElementById("wrappedPromptLater").addEventListener("click", () => {
+  document.getElementById("wrappedPrompt").hidden = true;
+  try { sessionStorage.setItem("qlixWrLater", String(wrYear())); } catch (e) {}
+});
 async function wrPostToFeed(btn) {
   if (!wr || !wr.stats || !currentUser || wr.posted) return;
   if (btn) btn.disabled = true;
