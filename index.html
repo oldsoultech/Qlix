@@ -753,6 +753,58 @@ html[data-theme="metallic"] body.dark .user-handle-sub, html[data-theme="metalli
 html[data-theme="metallic"] .profile-modal .btn-sm:not(.primary):not(.btn-danger):not(.btn-follow){ background:#d2d5d9; color:#1c1e21; }
 html[data-theme="metallic"] body.dark .profile-modal .btn-sm:not(.primary):not(.btn-danger):not(.btn-follow){ background:#3d4146 !important; }
 
+/* ---- Feed pins (admin) ---- */
+.post.feed-pinned{ outline:2px solid var(--t-accent,#547538); outline-offset:-2px; }
+.feed-pin-label{ font-size:11px; font-weight:bold; opacity:.85; margin-bottom:4px; }
+#feedPinDlg{ position:fixed; inset:0; z-index:300; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+#feedPinDlg .fp-box{ background:var(--panel,#fff); color:var(--t-text,#111); border-radius:var(--radius,12px); box-shadow:var(--shadow); padding:16px; width:100%; max-width:340px; }
+body.dark #feedPinDlg .fp-box{ color:#eee; }
+#feedPinDlg h3{ margin:0 0 4px; font-size:16px; } #feedPinDlg p{ margin:0 0 10px; font-size:13px; opacity:.8; }
+#feedPinDlg .fp-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; }
+#feedPinDlg .fp-custom{ display:flex; gap:6px; align-items:center; margin-bottom:10px; font-size:13px; }
+#feedPinDlg .fp-custom input{ width:70px; }
+#feedPinDlg .fp-foot{ display:flex; gap:6px; justify-content:flex-end; }
+
+/* --- Weirdcore: washed-out sky, checkerboard floor, low-res serif, cards that don't quite line up --- */
+html[data-theme="weird"]{
+  --t-font:"Times New Roman",Times,serif;
+  --t-bg:linear-gradient(180deg,#8fb8e6 0%,#c6dcf2 55%,#e9eef0 100%);
+  --t-bg-dark:linear-gradient(180deg,#05070f 0%,#141c33 60%,#2a2238 100%);
+  --t-top:linear-gradient(180deg,#d9d9d9,#a9a9a9);
+  --t-title:#1a1a1a; --t-accent:#b0005a; --t-text:#1b1b1b;
+  --t-sent:#7a9a6a; --t-recv:#f4f1d8; --t-recv-dark:#2b2b3a;
+  --panel:rgba(247,246,236,.9); --radius:0;
+  --shadow:3px 4px 0 rgba(40,30,60,.28);
+  --on-bg:#1d2433; --on-bg-soft:rgba(29,36,51,.82); --chip:rgba(255,255,255,.6); --text-shadow-bg:0 0 2px rgba(255,255,255,.9);
+  --btn-bg:#e7e4cf; --t-check:rgba(20,20,20,.75);
+}
+html[data-theme="weird"] body.dark{
+  --panel:rgba(18,20,34,.92); --shadow:3px 4px 0 rgba(176,0,90,.35);
+  --on-bg:#e6e1ff; --on-bg-soft:rgba(230,225,255,.82); --chip:rgba(255,255,255,.1); --text-shadow-bg:0 0 6px rgba(160,140,255,.6);
+  --btn-bg:#2b2b3a; --t-check:rgba(200,190,255,.25);
+}
+html[data-theme="weird"] body::before{
+  content:""; position:fixed; left:0; right:0; bottom:0; height:34vh; z-index:-1; pointer-events:none;
+  background:conic-gradient(var(--t-check) 25%,transparent 0 50%,var(--t-check) 0 75%,transparent 0) 0 0/56px 56px;
+  transform:perspective(220px) rotateX(62deg); transform-origin:50% 100%;
+  -webkit-mask-image:linear-gradient(transparent,#000 60%); mask-image:linear-gradient(transparent,#000 60%);
+}
+html[data-theme="weird"] .card, html[data-theme="weird"] .composer, html[data-theme="weird"] .post{ border:1px dashed rgba(40,30,60,.45); }
+html[data-theme="weird"] body.dark .card, html[data-theme="weird"] body.dark .composer, html[data-theme="weird"] body.dark .post{ border-color:rgba(200,190,255,.35); }
+html[data-theme="weird"] .feed > .post:nth-child(3n+1){ transform:rotate(-.6deg) translateX(-3px); }
+html[data-theme="weird"] .feed > .post:nth-child(3n+2){ transform:rotate(.4deg) translateX(4px); }
+html[data-theme="weird"] .logo{ font-style:italic; letter-spacing:3px; text-shadow:2px 0 0 rgba(255,0,90,.5), -2px 0 0 rgba(0,160,255,.5); filter:blur(.3px); }
+html[data-theme="weird"] .welcome-heading{ font-style:italic; letter-spacing:2px; text-shadow:var(--text-shadow-bg); }
+html[data-theme="weird"] .primary{ background:#f4f1d8; border:1px solid #1a1a1a; color:#b0005a; box-shadow:2px 2px 0 #1a1a1a; }
+html[data-theme="weird"] body.dark .primary{ background:#2b2b3a; border-color:#c8c0ff; color:#ffb3dc; box-shadow:2px 2px 0 #b0005a; }
+html[data-theme="weird"] .feed-tab.active, html[data-theme="weird"] body.dark .feed-tab.active{ background:#b0005a; color:#fff; }
+html[data-theme="weird"] .topbar .btn:not(.primary):not(.btn-danger){ background:rgba(255,255,255,.45) !important; color:#1a1a1a; }
+html[data-theme="weird"] .user-handle-sub, html[data-theme="weird"] .post-timestamp, html[data-theme="weird"] .counter{ color:rgba(27,27,27,.65); }
+html[data-theme="weird"] body.dark .user-handle-sub, html[data-theme="weird"] body.dark .post-timestamp, html[data-theme="weird"] body.dark .counter{ color:rgba(230,225,255,.65); }
+html[data-theme="weird"] .comment-item{ background:rgba(255,255,255,.5); }
+html[data-theme="weird"] body.dark .comment-item{ background:rgba(255,255,255,.07); }
+@media (prefers-reduced-motion: reduce){ html[data-theme="weird"] .feed > .post{ transform:none !important; } }
+
 /* ---- Installed-app (PWA) polish: keep content clear of the notch and home bar ---- */
 .topbar{ padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
 #offlineBar{ padding-top:calc(6px + env(safe-area-inset-top, 0px)); }
@@ -1835,7 +1887,7 @@ function createPostCard(post) {
           <button class="btn btn-sm send-dm-item" role="menuitem">✉️ Send in a message</button>
           ${collabLeave}
           ${isAuthor ? `<button class="btn btn-sm edit-btn" role="menuitem">✏️ Edit</button><button class="btn btn-sm collab-edit-btn" role="menuitem">🤝 Edit collaborators</button><button class="btn btn-sm pin-btn" role="menuitem">📌 Pin to profile</button><button class="btn btn-sm btn-danger delete-btn" role="menuitem">🗑 Delete</button>`
-            : (currentUser ? `<button class="btn btn-sm mute-item" role="menuitem">${mutedIds.has(post.authorId) ? "🔈 Unmute" : "🔇 Mute"} ${esc(post.authorName)}</button><button class="btn btn-sm report-btn" role="menuitem">🚩 Report</button>` : "")}${(post.groupId && groupCtx && groupCtx.admin && !isAuthor) ? `<button class="btn btn-sm btn-danger admin-del" role="menuitem">🗑 Remove post</button>` : ""}
+            : (currentUser ? `<button class="btn btn-sm mute-item" role="menuitem">${mutedIds.has(post.authorId) ? "🔈 Unmute" : "🔇 Mute"} ${esc(post.authorName)}</button><button class="btn btn-sm report-btn" role="menuitem">🚩 Report</button>` : "")}${(post.groupId && groupCtx && groupCtx.admin && !isAuthor) ? `<button class="btn btn-sm btn-danger admin-del" role="menuitem">🗑 Remove post</button>` : ""}${(isAdmin && !post.groupId) ? `<button class="btn btn-sm feedpin-btn" role="menuitem">${feedPins.has(post.id) ? "📌 Unpin from feed" : "📌 Pin to feed"}</button>` : ""}
         </div>
       </div>
     </div>
@@ -2004,6 +2056,13 @@ function createPostCard(post) {
       await addDoc(collection(db, "reports"), { postId: post.id, reporterId: currentUser.uid, timestamp: serverTimestamp() });
       toast("Reported. Thanks!");
     };
+  }
+
+  const fpBtn = card.querySelector(".feedpin-btn");
+  if (fpBtn) fpBtn.onclick = () => openFeedPinDialog(post);
+  if (post._feedPin) {
+    card.classList.add("feed-pinned");
+    card.insertAdjacentHTML("afterbegin", `<div class="feed-pin-label">📌 Pinned by Qlix, ${pinTimeLeft(post._feedPin)}</div>`);
   }
 
   // Reactions
@@ -2229,6 +2288,55 @@ async function getTrendingDocs() {
   return out;
 }
 
+// ---- Admin feed pins: stored in feedPins/{postId} = { until, by, at }. Expired pins are ignored.
+let feedPins = new Map(); // postId -> until (ms)
+function pinTimeLeft(until) {
+  const m = Math.max(1, Math.round((until - Date.now()) / 60000));
+  return m < 60 ? `${m} min left` : m < 1440 ? `${Math.round(m / 60)} h left` : `${Math.round(m / 1440)} d left`;
+}
+async function loadFeedPins() {
+  feedPins = new Map();
+  try {
+    const sn = await getDocs(query(collection(db, "feedPins"), where("until", ">", Timestamp.now())));
+    sn.docs.forEach(d => feedPins.set(d.id, d.data().until.toMillis()));
+  } catch (e) {}
+}
+function openFeedPinDialog(post) {
+  document.getElementById("feedPinDlg")?.remove();
+  const pinned = feedPins.has(post.id);
+  const opts = [["1 hour", 1], ["6 hours", 6], ["1 day", 24], ["3 days", 72], ["1 week", 168], ["30 days", 720]];
+  const dlg = document.createElement("div");
+  dlg.id = "feedPinDlg";
+  dlg.innerHTML = `<div class="fp-box" role="dialog" aria-modal="true" aria-labelledby="fpTitle">
+    <h3 id="fpTitle">${pinned ? "Change feed pin" : "Pin to feed"}</h3>
+    <p>${pinned ? "Currently pinned, " + pinTimeLeft(feedPins.get(post.id)) + ". Pick a new length or unpin." : "Shows at the top of Everyone's feed for everyone until it expires."}</p>
+    <div class="fp-grid">${opts.map(([l, h]) => `<button class="btn btn-sm" data-h="${h}">${l}</button>`).join("")}</div>
+    <label class="fp-custom">Custom: <input type="number" min="1" max="8760" step="1" id="fpHours" placeholder="12"> hours <button class="btn btn-sm" id="fpCustom">Pin</button></label>
+    <div class="fp-foot">${pinned ? `<button class="btn btn-sm btn-danger" id="fpUnpin">Unpin</button>` : ""}<button class="btn btn-sm" id="fpCancel">Cancel</button></div>
+  </div>`;
+  document.body.appendChild(dlg);
+  const close = () => dlg.remove();
+  const pinFor = async hours => {
+    if (!(hours > 0)) { toast("Enter a number of hours."); return; }
+    const until = Date.now() + hours * 36e5;
+    try {
+      await setDoc(doc(db, "feedPins", post.id), { until: Timestamp.fromMillis(until), by: currentUser.uid, at: serverTimestamp() });
+      feedPins.set(post.id, until); close(); toast("Pinned to feed, " + pinTimeLeft(until)); fetchFeed(true);
+    } catch (e) { toast("Couldn't pin: " + e.message); }
+  };
+  dlg.querySelectorAll("[data-h]").forEach(b => b.onclick = () => pinFor(+b.dataset.h));
+  dlg.querySelector("#fpCustom").onclick = e => { e.preventDefault(); pinFor(parseFloat(dlg.querySelector("#fpHours").value)); };
+  dlg.querySelector("#fpCancel").onclick = close;
+  dlg.onclick = e => { if (e.target === dlg) close(); };
+  dlg.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  const un = dlg.querySelector("#fpUnpin");
+  if (un) un.onclick = async () => {
+    try { await deleteDoc(doc(db, "feedPins", post.id)); feedPins.delete(post.id); close(); toast("Unpinned from feed"); fetchFeed(true); }
+    catch (e) { toast("Couldn't unpin: " + e.message); }
+  };
+  dlg.querySelector("[data-h]").focus();
+}
+
 async function fetchFeed(reset = true) {
   if (reset) {
     feedEl.innerHTML = skeletons();
@@ -2282,6 +2390,18 @@ async function fetchFeed(reset = true) {
     feedEl.innerHTML = `<p class="feed-msg">${feedMode === "following" ? "Follow people to see their posts here." : feedMode === "saved" ? "No saved posts yet. Tap 🔖 Save on a post." : feedMode === "trending" ? "Nothing is trending yet. Posts that get reactions and comments over the last few days show up here." : feedMode === "all" ? "No posts yet. Be the first to post!" : "No posts found."}</p>`;
   }
   await verifiedReady;
+  // Admin pins go on top of Everyone's feed and are skipped further down
+  if (feedMode === "all") {
+    if (reset) {
+      await loadFeedPins();
+      const pinDocs = (await Promise.all([...feedPins.keys()].map(id => getDoc(doc(db, "posts", id)).catch(() => null))))
+        .filter(d => d && d.exists() && !blockedIds.has(d.data().authorId))
+        .sort((a, b) => feedPins.get(b.id) - feedPins.get(a.id));
+      if (pinDocs.length) feedEl.querySelector(".feed-msg")?.remove();
+      pinDocs.forEach(d => feedEl.appendChild(createPostCard({ id: d.id, ...d.data(), _feedPin: feedPins.get(d.id) })));
+    }
+    for (let i = posts.length - 1; i >= 0; i--) if (feedPins.has(posts[i].id)) posts.splice(i, 1);
+  }
   posts.forEach(p => feedEl.appendChild(createPostCard(p)));
   loadMoreBtn.style.display = paged ? "block" : "none";
 }
@@ -4865,7 +4985,9 @@ const THEMES = {
   metro:   { name: "Metro", swatch: "linear-gradient(90deg,#1ba1e2 50%,#1d1d1d 50%)",
     colors: { bg: "#e6e6e6", title: "#1ba1e2", top: "#1d1d1d", sent: "#1ba1e2", recv: "#d0d0d0", accent: "#1ba1e2" } },
   metallic: { name: "Metallic", swatch: "linear-gradient(180deg,#c8102e 0 34%,#e3e5e8 34% 58%,#8e949a 58%)",
-    colors: { bg: "#b4b9be", title: "#1b1d20", top: "#c8102e", sent: "#b3122a", recv: "#d3d6da", accent: "#b3122a" } }
+    colors: { bg: "#b4b9be", title: "#1b1d20", top: "#c8102e", sent: "#b3122a", recv: "#d3d6da", accent: "#b3122a" } },
+  weird:   { name: "Weirdcore", swatch: "linear-gradient(180deg,#8fb8e6 0 55%,#111 55% 60%,#e9eef0 60% 65%,#111 65%)",
+    colors: { bg: "#a9c8ea", title: "#1a1a1a", top: "#bdbdbd", sent: "#7a9a6a", recv: "#f4f1d8", accent: "#b0005a" } }
 };
 let currentTheme = "default";
 try { let t = localStorage.getItem("qlixTheme"); if (t === "patco") t = "metallic"; if (t && THEMES[t]) currentTheme = t; } catch {}
