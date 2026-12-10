@@ -267,6 +267,16 @@ body.dark .gc-chip{ background:rgba(255,255,255,.12); }
   display: flex; justify-content: center; gap: 20px; margin: 8px 0; font-size: 13px; font-weight: bold;
 }
 .profile-stats div { display: flex; flex-direction: column; }
+/* profile frames (assigned by moderators) */
+.fw{ position:relative; display:inline-block; line-height:0; flex:none; vertical-align:middle; }
+.fr-ov, .profile-avatar-wrapper img.fr-ov{ position:absolute; left:50%; top:50%; width:124%; height:124%; transform:translate(-50%,-50%); pointer-events:none; object-fit:contain; border:0; background:none; border-radius:0; }
+.fr-add{ display:flex; flex-direction:column; gap:6px; padding:10px; border:1px dashed #aaa; border-radius:12px; margin:10px 0; }
+.fr-add .fw{ align-self:center; margin:12px; }
+.fr-big .profile-pic{ width:64px; height:64px; cursor:default; }
+.fr-menu{ position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:9999; }
+.fr-menu-box{ background:#fff; color:#222; width:90%; max-width:340px; padding:16px; border-radius:var(--radius); display:flex; flex-direction:column; gap:6px; }
+.fr-menu-box button{ display:flex; align-items:center; gap:10px; text-align:left; }
+.fr-menu-box img.fr-pv{ width:36px; height:36px; border-radius:50%; object-fit:cover; flex:none; }
 .profile-stats span { font-size: 11px; color: #666; font-weight: normal; }
 .profile-bio { font-size: 13px; color: #555; margin: 4px 0 10px; line-height: 1.4; white-space: pre-line; }
 .now-playing { display:none; align-items:center; gap:10px; text-align:left; background:rgba(0,0,0,0.06); border-radius:12px; padding:8px 10px; margin:0 0 10px; text-decoration:none; color:inherit; }
@@ -1014,7 +1024,7 @@ body.dark .eg-body label{ color:#ccc; }
     
     <div class="header-banner" id="modalHeaderBanner">
       <div class="profile-avatar-wrapper">
-        <img id="modalProfilePic" src="https://via.placeholder.com/70">
+        <img id="modalProfilePic" src="https://via.placeholder.com/70"><img id="modalFrame" class="fr-ov" alt="" hidden>
       </div>
     </div>
 
@@ -1613,10 +1623,19 @@ async function notifyMentions(text, postOrCommentId) {
 const REACTIONS = ["❤️","👍","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
 let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
+// Profile frames: moderators assign one per person; stored in frames/{uid} = { frame: key }
+const FRAMES = new Map();     // frame design id -> { name, img }  (frameTypes collection, made in the admin panel)
+const userFrames = new Map(); // uid -> frame design id            (frames collection)
+const frameOf = uid => FRAMES.get(userFrames.get(uid));
+const frameOv = uid => { const f = frameOf(uid); return f ? `<img class="fr-ov" src="${esc(f.img)}" alt="" title="${esc(f.name)}">` : ""; };
 const verifiedReady = Promise.all([
   getDocs(collection(db, "verified")).then(sn => { verifiedIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
   // moderators = everyone in the "admins" collection (morgan set the read to public in the Firestore rules)
-  getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {})
+  getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
+  getDocs(collection(db, "frameTypes")).then(sn => {
+    sn.docs.forEach(d => { const x = d.data(), img = safeImg(x.img); if (img) FRAMES.set(d.id, { name: String(x.name || "Frame"), img }); });
+    return getDocs(collection(db, "frames"));
+  }).then(sn => { sn.docs.forEach(d => userFrames.set(d.id, d.data().frame)); }).catch(() => {})
 ]);
 // Posts/comments store the author's picture at the time they were written, so look up the current one.
 const picCache = new Map(); // uid -> Promise<photoURL | null>
@@ -1640,6 +1659,29 @@ function applyLivePic(img, uid) {
 const vbadge = uid =>
   (verifiedIds.has(uid) ? ' <span class="vbadge" title="Verified" aria-label="Verified">✔</span>' : "") +
   (modIds.has(uid) ? ' <span class="vbadge mod" title="Moderator" aria-label="Moderator">✔</span>' : "");
+function openFrameMenu(uid, name, pic, onDone) {
+  const wrap = document.createElement("div");
+  wrap.className = "fr-menu";
+  const cur = userFrames.get(uid) || "";
+  wrap.innerHTML = `<div class="fr-menu-box" role="dialog" aria-label="Choose a frame"><strong>Frame for ${esc(name)}</strong>` +
+    [["", { name: "No frame" }], ...FRAMES.entries()].map(([k, f]) =>
+      `<button class="btn btn-sm" data-k="${esc(k)}"><span class="fw"><img src="${esc(pic)}" alt="" class="fr-pv">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>${esc(f.name)}${k === cur ? " ✓" : ""}</button>`).join("") +
+    (FRAMES.size ? "" : "<small>No frame designs yet. Add one in the Frames tab.</small>") +
+    `<button class="btn btn-sm" data-close>Cancel</button></div>`;
+  wrap.onclick = async e => {
+    if (e.target === wrap || e.target.closest("[data-close]")) return wrap.remove();
+    const b = e.target.closest("[data-k]"); if (!b) return;
+    const k = b.dataset.k, ref = doc(db, "frames", uid);
+    try {
+      if (k) { await setDoc(ref, { frame: k, timestamp: serverTimestamp() }); userFrames.set(uid, k); }
+      else { await deleteDoc(ref); userFrames.delete(uid); }
+      toast(k ? `Gave ${name} the ${FRAMES.get(k).name} frame` : "Frame removed");
+    } catch (err) { toast("Couldn't save the frame."); }
+    wrap.remove();
+    if (onDone) onDone();
+  };
+  document.body.appendChild(wrap);
+}
 const safeImg = u => (typeof u === "string" && u.startsWith("data:image/")) ? u : "";
 const safeVideo = u => (typeof u === "string" && (u.startsWith("https://res.cloudinary.com/") || u.startsWith("https://firebasestorage.googleapis.com/"))) ? u : "";
 const needLogin = () => document.getElementById("authModal").classList.add("open");
@@ -1780,7 +1822,7 @@ function createPostCard(post) {
       <div class="author-link" role="button" tabindex="0">
         ${collabOK
           ? `<span class="avatar-stack"><img src="${esc(avatarSrc(post.authorPic, post.authorName))}" alt="${esc(post.authorName)}" class="profile-pic">${accepted.map(c => `<img src="${esc(avatarSrc("", c.name))}" alt="${esc(c.name)}" class="profile-pic collab-target collab-avatar" data-uid="${esc(c.uid)}" role="button" tabindex="0">`).join("")}</span>`
-          : `<img src="${esc(avatarSrc(post.authorPic, post.authorName))}" alt="${esc(post.authorName)}" class="profile-pic" loading="lazy" decoding="async">`}
+          : `<span class="fw"><img src="${esc(avatarSrc(post.authorPic, post.authorName))}" alt="${esc(post.authorName)}" class="profile-pic" loading="lazy" decoding="async">${frameOv(post.authorId)}</span>`}
         <div>
           <strong>${esc(post.authorName)}</strong>${vbadge(post.authorId)}${collabOK ? ` <span class="collab-with">🤝 ${accepted.map(c => `<span class="collab-target" data-uid="${esc(c.uid)}" role="button" tabindex="0"><strong class="collab-name">${esc(c.name)}</strong>${vbadge(c.uid)}</span>`).join(", ")}</span>` : ""}
           <a class="post-timestamp post-link" href="#post-${esc(post.id)}">${formatDate(post.timestamp)}${post.edited ? " · edited" : ""}</a>
@@ -2075,7 +2117,7 @@ function createPostCard(post) {
       cDiv.innerHTML = c.deleted ? `
         <div class="comment-content"><div class="comment-text" style="opacity:.6; font-style:italic;">[comment deleted]</div></div>
       ` : `
-        <img src="${esc(avatarSrc(c.authorPic, c.authorName))}" alt="${esc(c.authorName)}" class="profile-pic" style="width:24px; height:24px;" loading="lazy" decoding="async">
+        <span class="fw"><img src="${esc(avatarSrc(c.authorPic, c.authorName))}" alt="${esc(c.authorName)}" class="profile-pic" style="width:24px; height:24px;" loading="lazy" decoding="async">${frameOv(c.authorId)}</span>
         <div class="comment-content">
           <div><span class="comment-author">${esc(c.authorName)}</span>${vbadge(c.authorId)} <span class="post-timestamp">${formatDate(c.timestamp)}</span></div>
           <div class="comment-text" style="padding-right: 40px;">${renderMentions(c.text)}</div>
@@ -2362,7 +2404,10 @@ async function openUserProfile(authorId) {
   const bio = userData.bio || "No bio added yet.";
   const headerUrl = userData.headerUrl || "";
 
-  document.getElementById("modalProfilePic").src = pic;
+  const mPic = document.getElementById("modalProfilePic");
+  mPic.src = pic;
+  const mFr = document.getElementById("modalFrame"), fr = frameOf(authorId);
+  mFr.hidden = !fr; if (fr) { mFr.src = fr.img; mFr.title = fr.name; }
   document.getElementById("modalProfileName").innerHTML = esc(name) + vbadge(authorId);
   const pronouns = (userData.pronouns || "").trim();
   document.getElementById("modalProfileHandle").textContent = [handle, pronouns].filter(Boolean).join(" · ");
@@ -4365,7 +4410,7 @@ function resetUserMeta() {
 }
 
 // Admin panel (every action is also enforced by your Firestore rules, so hiding the button is only cosmetic)
-const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["banned", "Banned"], ["verified", "Verified"], ["mods", "Moderators"]];
+const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["banned", "Banned"], ["verified", "Verified"], ["frames", "Frames"], ["mods", "Moderators"]];
 let admSeq = 0;
 function openMod(tab) {
   if (!isAdmin) return;
@@ -4385,7 +4430,7 @@ async function admShow(tab) {
   body.innerHTML = "<p>Loading…</p>";
   try {
     const out = document.createElement("div");
-    await ({ overview: admOverview, reports: admReports, users: admUsers, banned: admBanned, verified: admVerified, mods: admMods }[tab])(out);
+    await ({ overview: admOverview, reports: admReports, users: admUsers, banned: admBanned, verified: admVerified, frames: admFrames, mods: admMods }[tab])(out);
     if (seq !== admSeq) return; // user clicked another tab meanwhile
     body.innerHTML = ""; body.appendChild(out);
   } catch (e) { if (seq === admSeq) body.innerHTML = "<p>Couldn't load this tab. " + esc(e.message || "") + "</p>"; }
@@ -4409,6 +4454,7 @@ async function admOverview(out) {
     ["Open reports", collection(db, "reports"), "reports"],
     ["Banned", collection(db, "banned"), "banned"],
     ["Verified", collection(db, "verified"), "verified"],
+    ["Frames", collection(db, "frames"), "frames"],
     ["Moderators", collection(db, "admins"), "mods"]
   ];
   const counts = await Promise.all(items.map(i => admCount(i[1])));
@@ -4459,9 +4505,17 @@ async function admUserRow(id, u) {
   let banned = false;
   try { banned = (await getDoc(doc(db, "banned", id))).exists(); } catch (e) {}
   const name = u ? (u.displayName || "(no name)") : "(deleted account)";
-  row.innerHTML = `<div class="adm-who"><img class="profile-pic" src="${esc(avatarSrc(u && u.photoURL, name))}" alt=""><div><strong>${esc(name)}${vbadge(id)}</strong><small>${u && u.handle ? "@" + esc(u.handle) : esc(id)}</small></div></div><div class="mod-actions"></div>`;
+  row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(avatarSrc(u && u.photoURL, name))}" alt="">${frameOv(id)}</span><div><strong>${esc(name)}${vbadge(id)}</strong><small>${u && u.handle ? "@" + esc(u.handle) : esc(id)}</small></div></div><div class="mod-actions"></div>`;
   const acts = row.querySelector(".mod-actions");
   if (u) admBtn(acts, "View", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(id); });
+  const frameLabel = () => frameOf(id) ? "🖼 " + frameOf(id).name : "🖼 Frame";
+  const fb = admBtn(acts, frameLabel(), "", async () => {
+    const im = row.querySelector(".adm-who .profile-pic"), w = row.querySelector(".adm-who .fw");
+    openFrameMenu(id, name, im ? im.src : avatarSrc("", name), () => {
+      w.querySelector(".fr-ov")?.remove(); w.insertAdjacentHTML("beforeend", frameOv(id));
+      fb.textContent = frameLabel();
+    });
+  });
   const vb = admBtn(acts, verifiedIds.has(id) ? "Remove ✔" : "Verify ✔", "", async () => {
     if (verifiedIds.has(id)) { await deleteDoc(doc(db, "verified", id)); verifiedIds.delete(id); }
     else { await setDoc(doc(db, "verified", id), { timestamp: serverTimestamp() }); verifiedIds.add(id); }
@@ -4528,6 +4582,72 @@ async function admList(out, coll, emptyMsg) {
 }
 const admBanned = out => admList(out, "banned", "Nobody is banned.");
 const admVerified = out => admList(out, "verified", "Nobody is verified yet.");
+// frame images are squared to 256x256 PNG (keeps transparency); the picture sits in the middle ~80%
+function resizeFrame(file, size = 256) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = size;
+      const k = Math.min(size / img.width, size / img.height), w = img.width * k, h = img.height * k;
+      c.getContext("2d").drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      URL.revokeObjectURL(url); res(c.toDataURL("image/png"));
+    };
+    img.onerror = () => rej(new Error("That file isn't a usable image."));
+    img.src = url;
+  });
+}
+const admFrames = async out => {
+  const me = avatarSrc(currentUser.photoURL, currentUser.displayName || "");
+  out.innerHTML = `<h4 style="margin:6px 0;">Frame designs</h4><div id="frTypes"></div>
+    <div class="fr-add"><strong>Add a frame</strong>
+      <small>Upload a square PNG (about 256×256) with a see-through middle. The profile picture fills the middle 80%, so the frame can poke out around it.</small>
+      <input type="text" id="frName" maxlength="30" placeholder="Frame name, e.g. Developer">
+      <input type="file" id="frFile" accept="image/png,image/webp,image/gif">
+      <span class="fw fr-big"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" id="frPrev" alt="" hidden></span>
+      <button class="btn btn-sm" id="frSave">Add frame</button></div>
+    <h4 style="margin:12px 0 6px;">People with frames</h4><p><small>Give someone a frame from the Users tab with “🖼 Frame”.</small></p><div id="frPeople"></div>`;
+  const types = out.querySelector("#frTypes"), prev = out.querySelector("#frPrev");
+  const drawTypes = () => {
+    types.innerHTML = FRAMES.size ? "" : "<p><small>No frame designs yet.</small></p>";
+    FRAMES.forEach((f, fid) => {
+      const row = document.createElement("div"); row.className = "mod-item";
+      row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" src="${esc(f.img)}" alt=""></span><div><strong>${esc(f.name)}</strong></div></div><div class="mod-actions"></div>`;
+      admBtn(row.querySelector(".mod-actions"), "Delete", "btn-danger", async () => {
+        if (!confirm(`Delete the “${f.name}” frame? Everyone who has it will lose it.`)) return;
+        const using = await getDocs(query(collection(db, "frames"), where("frame", "==", fid)));
+        await Promise.all(using.docs.map(d => deleteDoc(d.ref)));
+        await deleteDoc(doc(db, "frameTypes", fid));
+        using.docs.forEach(d => userFrames.delete(d.id)); FRAMES.delete(fid);
+        toast("Frame deleted"); admShow("frames");
+      });
+      types.appendChild(row);
+    });
+  };
+  drawTypes();
+  let data = "";
+  out.querySelector("#frFile").onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      data = await resizeFrame(file);
+      if (data.length > 600000) { data = ""; prev.hidden = true; return toast("That image is too detailed. Try a simpler PNG."); }
+      prev.src = data; prev.hidden = false;
+    } catch (err) { toast(err.message); }
+  };
+  const save = out.querySelector("#frSave");
+  save.onclick = async () => {
+    const name = out.querySelector("#frName").value.trim();
+    if (!name) return toast("Give the frame a name.");
+    if (!data) return toast("Choose an image for the frame.");
+    save.disabled = true;
+    try {
+      const ref = doc(collection(db, "frameTypes"));
+      await setDoc(ref, { name, img: data, timestamp: serverTimestamp() });
+      FRAMES.set(ref.id, { name, img: data });
+      toast("Frame added"); admShow("frames");
+    } catch (err) { toast("Couldn't add the frame. " + (err.message || "")); save.disabled = false; }
+  };
+  await admList(out.querySelector("#frPeople"), "frames", "Nobody has a frame yet.");
+};
 const admMods = async out => {
   out.insertAdjacentHTML("beforeend", "<p><small>To add a moderator, find them in the Users tab and press “Make mod”.</small></p>");
   await admList(out, "admins", "No moderators yet.");
