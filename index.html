@@ -826,6 +826,14 @@ html[data-theme="weird"] body.dark .comment-item{ background:rgba(255,255,255,.0
 #offlineBar{ padding-top:calc(6px + env(safe-area-inset-top, 0px)); }
 body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 #toast{ bottom:calc(20px + env(safe-area-inset-bottom, 0px)); }
+/* Safe-area fixes: keep drawer + modal controls clear of the notch / Dynamic Island */
+.dm-drawer{ height:100vh; height:100dvh; }
+.dm-header{ padding-top:calc(14px + env(safe-area-inset-top, 0px)); padding-right:calc(14px + env(safe-area-inset-right, 0px)); }
+.dm-footer{ padding-bottom:calc(10px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width:400px){ .dm-drawer{ width:100%; right:-100%; } .dm-drawer.open{ right:0; } }
+.modal-overlay{ padding:env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); box-sizing:border-box; }
+.profile-modal, .auth-modal{ max-height:calc(100% - 24px); }
+
 #installBanner{ display:none; position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom, 0px)); z-index:190; max-width:520px; margin:0 auto; background:#000; color:#fff; border-radius:14px; padding:12px 14px; font-size:13px; line-height:1.4; box-shadow:var(--shadow); align-items:center; gap:10px; }
 #installBanner span{ flex:1; }
 #installBanner button{ background:rgba(255,255,255,.2); color:#fff; border:none; border-radius:8px; padding:6px 10px; cursor:pointer; font-family:inherit; }
