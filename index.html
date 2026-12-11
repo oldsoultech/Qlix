@@ -1457,7 +1457,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { 
-  getFirestore, collection, addDoc as fbAddDoc, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc 
+  getFirestore, collection, addDoc as fbAddDoc, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc, arrayUnion, arrayRemove 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 import { updatePassword, verifyBeforeUpdateEmail, linkWithPopup, linkWithCredential, unlink } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -1493,6 +1493,8 @@ const APP_INFO = {
     "Pinned posts show how much time is left, and admins can change or remove a pin at any time",
     "New theme: Weirdcore. Find it in Settings > Appearance > Theme, with light and dark versions",
     "New: You get a notification when someone you follow posts",
+    "New: Turn all notifications from a group on or off with the 🔔 button on the group's page",
+    "Moderators can gift frames: they go into your frame library, and you choose whether to wear them",
     "Every new frame is checked by the moderation team before anyone can wear it",
     "New: Frame library in Settings. Browse frames to wear, or create your own (public for everyone, or private just for you)",
     "Fewer phone alerts: you're only buzzed when someone you follow posts, tags you, or comments on or reacts to your posts (plus messages). Everything else still shows in Notifications"
@@ -1557,12 +1559,12 @@ function toast(msg) {
   setTimeout(() => t.remove(), 3000);
 }
 const extractTags = t => [...new Set((t.match(/#([a-zA-Z0-9_]+)/g) || []).map(x => x.slice(1).toLowerCase()))];
-async function notify(recipientId, type, snippet, postId) {
+async function notify(recipientId, type, snippet, postId, groupId) {
   if (!currentUser || !recipientId || recipientId === currentUser.uid) return;
   try {
     await addDoc(collection(db, "notifications"), {
       recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
-      type, snippet: snippet || "", postId: postId || null, timestamp: serverTimestamp(), read: false
+      type, snippet: snippet || "", postId: postId || null, ...(groupId ? { groupId } : {}), timestamp: serverTimestamp(), read: false
     });
     return true;
   } catch (e) { return false; /* blocked or offline: ignore */ }
@@ -1686,7 +1688,7 @@ function bindMentionLinks(container) {
   });
 }
 
-async function notifyMentions(text, postOrCommentId) {
+async function notifyMentions(text, postOrCommentId, groupId) {
   if (!text || !currentUser) return;
   const matches = text.match(/@([a-zA-Z0-9_]+)/g);
   if (!matches) return;
@@ -1705,6 +1707,7 @@ async function notifyMentions(text, postOrCommentId) {
           type: "mention",
           snippet: text,
           postId: postOrCommentId,
+          ...(groupId ? { groupId } : {}),
           timestamp: serverTimestamp(),
           read: false
         });
@@ -1753,17 +1756,41 @@ function applyLivePic(img, uid) {
 const vbadge = uid =>
   (verifiedIds.has(uid) ? ' <span class="vbadge" title="Verified" aria-label="Verified">✔</span>' : "") +
   (modIds.has(uid) ? ' <span class="vbadge mod" title="Moderator" aria-label="Moderator">✔</span>' : "");
-function openFrameMenu(uid, name, pic, onDone) {
+// Gifted frames: frameGrants/{uid} = { frames: [frameId, ...] }. A gift goes into the person's
+// frame library so they can wear it if they want; it isn't put on them.
+async function giftFrame(uid, fid, give) {
+  await setDoc(doc(db, "frameGrants", uid), { frames: give ? arrayUnion(fid) : arrayRemove(fid) }, { merge: true });
+  if (give) notify(uid, "frame_gift", FRAMES.get(fid)?.name || "a frame");
+}
+async function giftsOf(uid) {
+  try { const g = await getDoc(doc(db, "frameGrants", uid)); return new Set(g.exists() ? (g.data().frames || []) : []); }
+  catch (e) { return new Set(); }
+}
+async function openFrameMenu(uid, name, pic, onDone) {
+  const gifts = await giftsOf(uid);
   const wrap = document.createElement("div");
   wrap.className = "fr-menu";
   const cur = userFrames.get(uid) || "";
-  wrap.innerHTML = `<div class="fr-menu-box" role="dialog" aria-label="Choose a frame"><strong>Frame for ${esc(name)}</strong>` +
+  wrap.innerHTML = `<div class="fr-menu-box" role="dialog" aria-label="Frames for ${esc(name)}"><strong>Frames for ${esc(name)}</strong>
+    <small>🎁 adds a frame to their library so they can choose to wear it. Tapping the frame itself puts it on them now.</small>` +
     [["", { name: "No frame" }], ...FRAMES.entries()].map(([k, f]) =>
-      `<button class="btn btn-sm" data-k="${esc(k)}"><span class="fw"><img src="${esc(pic)}" alt="" class="fr-pv">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>${esc(f.name)}${k === cur ? " ✓" : ""}</button>`).join("") +
+      `<div style="display:flex; gap:6px;"><button class="btn btn-sm" style="flex:1;" data-k="${esc(k)}"><span class="fw"><img src="${esc(pic)}" alt="" class="fr-pv">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>${esc(f.name)}${k === cur ? " ✓ wearing" : ""}</button>` +
+      (k && f.vis !== "public" ? `<button class="btn btn-sm" data-g="${esc(k)}" aria-pressed="${gifts.has(k)}" title="${gifts.has(k) ? "Take back from their library" : "Add to their library"}">${gifts.has(k) ? "🎁 ✓" : "🎁"}</button>` : "") + `</div>`).join("") +
     (FRAMES.size ? "" : "<small>No frame designs yet. Add one in the Frames tab.</small>") +
     `<button class="btn btn-sm" data-close>Cancel</button></div>`;
   wrap.onclick = async e => {
     if (e.target === wrap || e.target.closest("[data-close]")) return wrap.remove();
+    const gb = e.target.closest("[data-g]");
+    if (gb) {
+      const fid = gb.dataset.g, give = !gifts.has(fid);
+      try {
+        await giftFrame(uid, fid, give);
+        if (give) gifts.add(fid); else gifts.delete(fid);
+        gb.textContent = give ? "🎁 ✓" : "🎁"; gb.setAttribute("aria-pressed", String(give));
+        toast(give ? `Added ${FRAMES.get(fid).name} to ${name}'s library` : `Took ${FRAMES.get(fid).name} back from ${name}`);
+      } catch (err) { toast("Couldn't change that. Check the Firestore rules."); }
+      return;
+    }
     const b = e.target.closest("[data-k]"); if (!b) return;
     const k = b.dataset.k, ref = doc(db, "frames", uid);
     try {
@@ -1985,7 +2012,7 @@ function createPostCard(post) {
         await updateDoc(doc(db, (post.groupId ? "gposts" : "posts"), post.id), { collabStatus: status });
         post.collabStatus = status;
       }
-      if (status === "accepted") notify(post.authorId, post.groupId ? "group_collab_ok" : "collab_ok", post.text, post.groupId || post.id);
+      if (status === "accepted") notify(post.authorId, post.groupId ? "group_collab_ok" : "collab_ok", post.text, post.groupId || post.id, post.groupId);
       toast(status === "accepted" ? "You're now a collaborator on this post" : "Done");
       card.replaceWith(createPostCard(post));
     } catch (e) { toast("Couldn't update: " + e.message); }
@@ -2074,7 +2101,7 @@ function createPostCard(post) {
           await updateDoc(doc(db, col, post.id), updates);
           post.collabUids = uids; post.collabNames = names; post.collabStatus = status;
           delete post.collabUid; delete post.collabName;
-          uids.filter(u => !prev[u] || prev[u] === "declined").forEach(u => notify(u, post.groupId ? "group_collab" : "collab", post.text, post.groupId || post.id));
+          uids.filter(u => !prev[u] || prev[u] === "declined").forEach(u => notify(u, post.groupId ? "group_collab" : "collab", post.text, post.groupId || post.id, post.groupId));
           toast("Collaborators updated");
           card.replaceWith(createPostCard(post));
         } catch (e) { toast("Couldn't update collaborators: " + e.message); saveBtn.disabled = false; }
@@ -2131,7 +2158,7 @@ function createPostCard(post) {
     await setDoc(ref, { emoji: em, timestamp: serverTimestamp() });
     likeBtn.classList.add("pop");
     setTimeout(() => likeBtn.classList.remove("pop"), 400);
-    if (first) notify(post.authorId, "like", post.text, post.id);
+    if (first) notify(post.authorId, "like", post.text, post.id, post.groupId);
   }
   likeBtn.onclick = () => react(myReaction || "❤️");
   reactBtn.onclick = () => showPicker(reactBtn, REACTIONS, react);
@@ -2175,9 +2202,9 @@ function createPostCard(post) {
       };
       if (parent) data.parentId = parent.id;
       await addDoc(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), data);
-      notifyMentions(text, post.id);
-      notify(post.authorId, "reply", text, post.id);
-      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text, post.id);
+      notifyMentions(text, post.id, post.groupId);
+      notify(post.authorId, "reply", text, post.id, post.groupId);
+      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text, post.id, post.groupId);
     } catch (e) { toast("Couldn't send comment."); }
   };
   if (currentUser) {
@@ -2947,7 +2974,7 @@ function openNotificationsDrawer() {
   });
 
   notifUnsubscribe = onSnapshot(q, (snapshot) => {
-    const notifs = snapshot.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => !blockedIds.has(n.senderId));
+    const notifs = snapshot.docs.map(d => ({ id: d.id, ...d.data() })).filter(n => !blockedIds.has(n.senderId) && !groupMuted(n));
     notifs.sort((a,b) => (b.timestamp?.toMillis() || 0) - (a.timestamp?.toMillis() || 0));
 
     dmBody.innerHTML = "";
@@ -2961,7 +2988,7 @@ function openNotificationsDrawer() {
       item.className = `notif-item ${(n.type === 'dm' || n.type === 'gchat') ? 'notif-dm' : ''}`;
       
       const who = esc(n.senderName);
-      const titles = { frame_ok: `🖼 Your frame “${esc(n.snippet)}” was approved! Pick it in Settings`, frame_no: `🖼 Your frame wasn't approved: ${esc(n.snippet)}`, newpost: `📝 ${who} posted`, mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
+      const titles = { frame_gift: `🎁 The Qlix team gave you the “${esc(n.snippet)}” frame! Find it in Settings > Frame library`, frame_ok: `🖼 Your frame “${esc(n.snippet)}” was approved! Pick it in Settings`, frame_no: `🖼 Your frame wasn't approved: ${esc(n.snippet)}`, newpost: `📝 ${who} posted`, mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
       let titleText = titles[n.type] || `${who} mentioned you`;
       if (n.type === "dm") titleText = `💬 New DM from ${esc(n.senderName)}`;
 
@@ -3469,7 +3496,7 @@ async function enablePush() {
 }
 function pushForNotification(n) {
   if (!n || !n.recipientId || n.recipientId === (currentUser && currentUser.uid) || !ALERT_TYPES.has(n.type) || n.type === "newpost") return; // newpost is sent in batches by notifyFollowers
-  pushCall("/push", { to: n.recipientId, type: n.type, snippet: String(n.snippet || "").slice(0, 120), postId: n.postId || null, chatId: n.chatId || null }).catch(() => {});
+  pushCall("/push", { to: n.recipientId, type: n.type, snippet: String(n.snippet || "").slice(0, 120), postId: n.postId || null, chatId: n.chatId || null, groupId: n.groupId || null }).catch(() => {});
 }
 async function addDoc(ref, data) { // same as Firestore addDoc, plus a push for every notification written
   const r = await fbAddDoc(ref, data);
@@ -3512,7 +3539,9 @@ function listenForNotifications() {
   if (badgeUnsub) badgeUnsub();
   notifFirst = true;
   const q = query(collection(db, "notifications"), where("recipientId", "==", currentUser.uid), where("read", "==", false));
-  badgeUnsub = onSnapshot(q, (snapshot) => {
+  badgeUnsub = onSnapshot(q, (raw) => {
+    const snapshot = { docs: raw.docs.filter(d => !groupMuted(d.data())), docChanges: () => raw.docChanges().filter(c => !groupMuted(c.doc.data())) };
+    snapshot.size = snapshot.docs.length;
     const dms = snapshot.docs.filter(d => d.data().type === "dm" || d.data().type === "gchat").length;
     setBadge("notifBadge", snapshot.size - dms);
     setBadge("dmBadge", dms);
@@ -4777,6 +4806,18 @@ const admFrames = async out => {
     FRAMES.forEach((f, fid) => {
       const row = document.createElement("div"); row.className = "mod-item";
       row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" src="${esc(f.img)}" alt=""></span><div><strong>${esc(f.name)}</strong><span class="fr-tag">${f.vis === "public" ? "🌐 Public" : "🔒 Private"}</span></div></div><div class="mod-actions"></div>`;
+      if (f.vis !== "public") admBtn(row.querySelector(".mod-actions"), "🎁 Give", "", async () => {
+        const raw = prompt(`Add “${f.name}” to people's frame libraries.\nType their @handles, separated by spaces or commas:`, "");
+        if (!raw) return;
+        const handles = [...new Set(raw.split(/[\s,]+/).map(h => h.replace(/^@/, "").toLowerCase()).filter(Boolean))];
+        let done = 0; const missing = [];
+        for (const h of handles) {
+          const sn = await getDocs(query(collection(db, "users"), where("handle", "==", h))).catch(() => null);
+          if (!sn || sn.empty) { missing.push("@" + h); continue; }
+          try { await giftFrame(sn.docs[0].id, fid, true); done++; } catch (e) { missing.push("@" + h); }
+        }
+        toast(`Gave ${f.name} to ${done} ${done === 1 ? "person" : "people"}` + (missing.length ? `. Couldn't find ${missing.join(", ")}` : ""));
+      });
       admBtn(row.querySelector(".mod-actions"), f.vis === "public" ? "Make private" : "Make public", "", async () => {
         const vis = f.vis === "public" ? "private" : "public";
         try { await updateDoc(doc(db, "frameTypes", fid), { visibility: vis }); f.vis = vis; drawTypes(); } catch (e) { toast("Couldn't change it."); }
@@ -5178,20 +5219,21 @@ async function renderFrameSettings() {
   await verifiedReady;
   const uid = currentUser.uid, me = avatarSrc(currentUser.photoURL, currentUser.displayName || "");
   const cur = userFrames.get(uid) || "";
+  const gifts = await giftsOf(uid);
   const list = document.getElementById("myFrameList");
   const q = document.getElementById("flSearch").value.trim().toLowerCase();
-  const usable = [...FRAMES.entries()].filter(([k, f]) => f.vis === "public" || f.owner === uid || k === cur)
-    .sort(([ka, a], [kb, b]) => (kb === cur) - (ka === cur) || (b.owner === uid) - (a.owner === uid) || a.name.localeCompare(b.name));
+  const usable = [...FRAMES.entries()].filter(([k, f]) => f.vis === "public" || f.owner === uid || gifts.has(k) || k === cur)
+    .sort(([ka, a], [kb, b]) => (kb === cur) - (ka === cur) || gifts.has(kb) - gifts.has(ka) || (b.owner === uid) - (a.owner === uid) || a.name.localeCompare(b.name));
   const shown = [["", { name: "No frame" }], ...usable].filter(([k, f]) => !q || !k || (f.name + " " + (f.by || "")).toLowerCase().includes(q));
   list.innerHTML = shown.map(([k, f]) =>
     `<button class="fl-card btn" data-k="${esc(k)}" aria-pressed="${k === cur}">
       <span class="fw"><img src="${esc(me)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>
       <span><b>${esc(f.name)}</b>${f.vis ? `<span class="fr-tag">${f.vis === "public" ? "🌐" : "🔒"}</span>` : ""}</span>
-      ${f.by ? `<small>by ${esc(f.by)}</small>` : (k && f.vis === "private" ? "<small>from the Qlix team</small>" : "")}
+      ${gifts.has(k) ? "<small>🎁 Gift from the Qlix team</small>" : f.by ? `<small>by ${esc(f.by)}</small>` : (k && f.vis === "private" ? "<small>from the Qlix team</small>" : "")}
       <small>${k === cur ? "✓ Wearing" : "Wear"}</small></button>`).join("") + (q && shown.length < 2 ? "<p><small>No frames match.</small></p>" : "");
   list.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
     const k = b.dataset.k; if (k === cur) return;
-    if (cur && FRAMES.get(cur)?.vis === "private" && FRAMES.get(cur).owner !== uid && !confirm("Your current frame was given by the moderators. If you switch, you can't pick it again yourself. Switch anyway?")) return;
+    if (cur && FRAMES.get(cur)?.vis === "private" && FRAMES.get(cur).owner !== uid && !gifts.has(cur) && !confirm("Your current frame was given by the moderators. If you switch, you can't pick it again yourself. Switch anyway?")) return;
     try {
       if (k) { await setDoc(doc(db, "frames", uid), { frame: k, timestamp: serverTimestamp() }); userFrames.set(uid, k); }
       else { await deleteDoc(doc(db, "frames", uid)); userFrames.delete(uid); }
@@ -5438,6 +5480,16 @@ let groupCtx = null, myGroupsUnsub = null, myGroupList = [];
 const gDocRef = id => doc(db, "groups", id);
 const myName = () => document.getElementById("userName").textContent || currentUser.displayName || currentUser.email;
 
+let mutedGroups = new Set(); // groups you've turned notifications off for (muted: true on users/{you}/groups/{gid})
+const groupMuted = n => !!(n && n.groupId && mutedGroups.has(n.groupId));
+async function setGroupMuted(gid, muted) {
+  await setDoc(doc(db, "users", currentUser.uid, "groups", gid), { muted }, { merge: true });
+  if (muted) mutedGroups.add(gid); else mutedGroups.delete(gid);
+  pushCall("/mute", { groupId: gid, muted }).catch(() => {}); // so the push worker skips this group too
+  // clear any unread ones from this group so the badge drops right away
+  if (muted) getDocs(query(collection(db, "notifications"), where("recipientId", "==", currentUser.uid), where("read", "==", false)))
+    .then(sn => sn.docs.filter(d => d.data().groupId === gid).forEach(d => updateDoc(d.ref, { read: true }).catch(() => {}))).catch(() => {});
+}
 function listenMyGroups() {
   if (myGroupsUnsub) myGroupsUnsub();
   myGroupsUnsub = onSnapshot(collection(db, "users", currentUser.uid, "groups"), snap => {
@@ -5446,6 +5498,7 @@ function listenMyGroups() {
     list.innerHTML = "";
     const items = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     myGroupList = items;
+    mutedGroups = new Set(items.filter(g => g.muted).map(g => g.id));
     if (!items.length) list.innerHTML = "<div class='group-empty'>You're not in any groups yet.</div>";
     items.slice(0, 6).forEach(g => {
       const r = document.createElement("div");
@@ -5552,6 +5605,19 @@ function renderGroupHead() {
     else if (c.requested) add("Cancel join request", cancelRequest);
     else add("Request to join", requestJoin, true);
   } else if (!c.owner) add("Leave group", leaveGroup);
+  if (currentUser && c.role) {
+    const off = mutedGroups.has(c.id);
+    add(off ? "🔕 Notifications off" : "🔔 Notifications on", async e => {
+      const b = e.currentTarget; b.disabled = true;
+      try {
+        await setGroupMuted(c.id, !off);
+        toast(!off ? `You won't get notifications from ${g.name}` : `Notifications from ${g.name} are back on`);
+        openGroup(c.id, tab);
+      } catch (err) { toast("Couldn't change that."); b.disabled = false; }
+    });
+    act.lastChild.setAttribute("aria-pressed", String(!off));
+    act.lastChild.title = "Turn every notification from this group on or off";
+  }
   const tabs = [["posts", "Posts"]];
   if (c.canSee) tabs.push(["members", "Members"]);
   if (c.admin && g.privacy === "private") tabs.push(["requests", "Requests"]);
@@ -5587,7 +5653,7 @@ async function joinGroup() {
 async function requestJoin() {
   try {
     await setDoc(doc(db, "groups", groupCtx.id, "requests", currentUser.uid), { name: myName(), timestamp: serverTimestamp() });
-    notify(groupCtx.g.ownerId, "group_request", groupCtx.g.name, groupCtx.id);
+    notify(groupCtx.g.ownerId, "group_request", groupCtx.g.name, groupCtx.id, groupCtx.id);
     toast("Request sent"); openGroup(groupCtx.id);
   } catch (e) { toast("Couldn't send the request."); }
 }
@@ -5658,7 +5724,7 @@ async function renderGroupPosts(pane) {
           data.collabStatus = Object.fromEntries(collabUsers.map(x => [x.uid, "pending"]));
         }
         await setDoc(ref, data);
-        collabUsers.forEach(x => notify(x.uid, "group_collab", text, c.id));
+        collabUsers.forEach(x => notify(x.uid, "group_collab", text, c.id, c.id));
         ta.value = "";
         cInput.value = ""; gCollabOpen = false; cBox.style.display = "none";
         const empty = feed.querySelector(".feed-msg"); if (empty) empty.remove();
@@ -5738,7 +5804,7 @@ async function renderGroupRequests(pane) {
       row.innerHTML = `<div class="grow"><strong>${esc(r.name || "Someone")}</strong></div>`;
       const ok = document.createElement("button"); ok.className = "btn btn-sm"; ok.style.cssText = "background:#547538; color:#fff;"; ok.textContent = "Approve";
       const no = document.createElement("button"); no.className = "btn btn-sm"; no.style.cssText = "background:#eee; color:#222;"; no.textContent = "Decline";
-      ok.onclick = async () => { try { await addMember(c.id, d.id, r.name || "Member", "member"); await deleteDoc(d.ref); notify(d.id, "group_ok", c.g.name, c.id); toast("Approved"); openGroup(c.id, "requests"); } catch (e) { toast("Couldn't approve."); } };
+      ok.onclick = async () => { try { await addMember(c.id, d.id, r.name || "Member", "member"); await deleteDoc(d.ref); notify(d.id, "group_ok", c.g.name, c.id, c.id); toast("Approved"); openGroup(c.id, "requests"); } catch (e) { toast("Couldn't approve."); } };
       no.onclick = async () => { try { await deleteDoc(d.ref); row.remove(); } catch (e) { toast("Couldn't decline."); } };
       const btns = document.createElement("div"); btns.className = "g-btns"; btns.append(ok, no);
       row.appendChild(btns); pane.appendChild(row);
