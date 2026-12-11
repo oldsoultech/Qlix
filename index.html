@@ -277,6 +277,18 @@ body.dark .gc-chip{ background:rgba(255,255,255,.12); }
 .fr-sub .fr-sub-txt{ flex:1; min-width:0; font-size:13px; } .fr-sub .fr-sub-txt small{ display:block; opacity:.7; }
 .fr-tag{ font-size:11px; padding:1px 6px; border-radius:8px; background:rgba(0,0,0,.08); margin-left:4px; }
 body.dark .fr-sub{ border-color:rgba(255,255,255,.15); } body.dark .fr-tag{ background:rgba(255,255,255,.12); }
+.fl-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin-top:8px; }
+.fl-card{ display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 8px; border:1px solid rgba(0,0,0,.12); border-radius:12px; text-align:center; font-size:13px; }
+.fl-card[aria-pressed="true"]{ outline:2px solid var(--t-accent,#547538); }
+.fl-card small{ opacity:.7; }
+.fl-card .fw img{ width:64px; height:64px; }
+body.dark .fl-card{ border-color:rgba(255,255,255,.15); }
+.fl-filter input{ width:100%; box-sizing:border-box; }
+.fl-spec{ display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:12px; background:rgba(0,0,0,.05); font-size:13px; }
+body.dark .fl-spec{ background:rgba(255,255,255,.06); }
+.fl-spec-row{ display:flex; gap:12px; align-items:flex-start; flex-wrap:wrap; }
+.fl-spec ul{ margin:0; padding-left:18px; flex:1; min-width:200px; } .fl-spec li{ margin-bottom:3px; }
+.fl-vis{ border:1px solid rgba(0,0,0,.15); border-radius:10px; padding:6px 10px; font-size:13px; display:flex; flex-direction:column; gap:4px; }
 .fr-menu{ position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:9999; }
 .fr-menu-box{ background:#fff; color:#222; width:90%; max-width:340px; padding:16px; border-radius:var(--radius); display:flex; flex-direction:column; gap:6px; }
 .fr-menu-box button{ display:flex; align-items:center; gap:10px; text-align:left; }
@@ -1215,19 +1227,9 @@ body.dark .eg-body label{ color:#ccc; }
       <button class="btn btn-sm" id="resetColorsBtn" style="background:#eee; align-self:flex-start;">Reset colors</button>
     </div>
     <div class="set-sec">
-      <h4>Profile frame</h4>
-      <div id="myFrameList"></div>
-      <h4 style="margin-top:8px;">Make a frame</h4>
-      <p style="font-size:12px; opacity:.75; margin:0;">Every frame is checked by the moderation team before anyone can use it, to make sure it follows the rules. Upload a square PNG with a see-through middle.</p>
-      <div class="fr-add" style="margin:4px 0;">
-        <input type="text" id="subFrName" maxlength="30" placeholder="Frame name">
-        <input type="file" id="subFrFile" accept="image/png,image/webp,image/gif" aria-label="Frame image">
-        <span class="fw fr-big"><img class="profile-pic" id="subFrMe" alt=""><img class="fr-ov" id="subFrPrev" alt="" hidden></span>
-        <label style="font-size:13px;">Who can use it:
-          <select id="subFrVis"><option value="public">Public: anyone can use it</option><option value="private">Private: only me</option></select></label>
-        <button class="btn btn-sm" id="subFrSend">Send for review</button>
-      </div>
-      <div id="mySubList"></div>
+      <h4>Profile frames</h4>
+      <p style="font-size:12px; opacity:.75; margin:0;">Browse frames to wear, or make your own and send it to the moderation team.</p>
+      <button class="btn btn-sm" id="openFrameLib" style="align-self:flex-start;">🖼 Open frame library</button>
     </div>
     <div class="set-sec">
       <h4>Muted users</h4>
@@ -1491,8 +1493,8 @@ const APP_INFO = {
     "Pinned posts show how much time is left, and admins can change or remove a pin at any time",
     "New theme: Weirdcore. Find it in Settings > Appearance > Theme, with light and dark versions",
     "New: You get a notification when someone you follow posts",
-    "New: Make your own profile frames in Settings and send them to the moderation team for review",
-    "Frames can be public (anyone can use them) or private (only you). Pick your frame yourself in Settings",
+    "Every new frame is checked by the moderation team before anyone can wear it",
+    "New: Frame library in Settings. Browse frames to wear, or create your own (public for everyone, or private just for you)",
     "Fewer phone alerts: you're only buzzed when someone you follow posts, tags you, or comments on or reacts to your posts (plus messages). Everything else still shows in Notifications"
   ]
 };
@@ -1725,7 +1727,7 @@ const verifiedReady = Promise.all([
   // moderators = everyone in the "admins" collection (morgan set the read to public in the Firestore rules)
   getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
   getDocs(collection(db, "frameTypes")).then(sn => {
-    sn.docs.forEach(d => { const x = d.data(), img = safeImg(x.img); if (img) FRAMES.set(d.id, { name: String(x.name || "Frame"), img, vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "" }); });
+    sn.docs.forEach(d => { const x = d.data(), img = safeImg(x.img); if (img) FRAMES.set(d.id, { name: String(x.name || "Frame"), img, vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || "") }); });
     return getDocs(collection(db, "frames"));
   }).then(sn => { sn.docs.forEach(d => userFrames.set(d.id, d.data().frame)); }).catch(() => {})
 ]);
@@ -5149,17 +5151,44 @@ applyColors();
 
 // ---- Frames: public ones anyone can wear, private ones for their owner (or given by moderators).
 // Old frames have no visibility, so they count as private (moderation/dev team only).
+let flTab = "browse";
+function openFrameLibrary(tab) {
+  flTab = tab || flTab;
+  document.querySelectorAll("[data-fltab]").forEach(b => { const on = b.dataset.fltab === flTab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  document.getElementById("flBrowse").hidden = flTab !== "browse";
+  document.getElementById("flCreate").hidden = flTab !== "create";
+  document.getElementById("frameLibModal").classList.add("open");
+  renderFrameSettings();
+}
+document.getElementById("openFrameLib").onclick = () => openFrameLibrary("browse");
+document.querySelectorAll("[data-fltab]").forEach(b => b.onclick = () => openFrameLibrary(b.dataset.fltab));
+document.getElementById("flSearch").oninput = () => renderFrameSettings();
+document.getElementById("flTemplate").onclick = () => {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.strokeStyle = "rgba(176,0,90,.9)"; x.lineWidth = 2; x.setLineDash([6, 4]);
+  x.beginPath(); x.arc(128, 128, 102.4, 0, Math.PI * 2); x.stroke(); // where the picture ends
+  x.setLineDash([]); x.strokeStyle = "rgba(0,0,0,.35)"; x.strokeRect(1, 1, 254, 254);
+  x.fillStyle = "rgba(176,0,90,.9)"; x.font = "11px sans-serif"; x.textAlign = "center";
+  x.fillText("picture goes inside the dashed circle", 128, 124); x.fillText("draw outside it, then erase these guides", 128, 140);
+  const a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = "qlix-frame-template.png"; a.click();
+};
 async function renderFrameSettings() {
   if (!currentUser) return;
   await verifiedReady;
   const uid = currentUser.uid, me = avatarSrc(currentUser.photoURL, currentUser.displayName || "");
   const cur = userFrames.get(uid) || "";
   const list = document.getElementById("myFrameList");
-  const usable = [...FRAMES.entries()].filter(([k, f]) => f.vis === "public" || f.owner === uid || k === cur);
-  list.innerHTML = [["", { name: "No frame" }], ...usable].map(([k, f]) =>
-    `<button class="btn btn-sm fr-sub" style="width:100%; text-align:left;" data-k="${esc(k)}" aria-pressed="${k === cur}">
-      <span class="fw"><img src="${esc(me)}" alt="" class="fr-pv" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>
-      <span class="fr-sub-txt">${esc(f.name)}${f.vis ? `<span class="fr-tag">${f.vis === "public" ? "🌐 Public" : "🔒 Private"}</span>` : ""}</span>${k === cur ? "✓" : ""}</button>`).join("");
+  const q = document.getElementById("flSearch").value.trim().toLowerCase();
+  const usable = [...FRAMES.entries()].filter(([k, f]) => f.vis === "public" || f.owner === uid || k === cur)
+    .sort(([ka, a], [kb, b]) => (kb === cur) - (ka === cur) || (b.owner === uid) - (a.owner === uid) || a.name.localeCompare(b.name));
+  const shown = [["", { name: "No frame" }], ...usable].filter(([k, f]) => !q || !k || (f.name + " " + (f.by || "")).toLowerCase().includes(q));
+  list.innerHTML = shown.map(([k, f]) =>
+    `<button class="fl-card btn" data-k="${esc(k)}" aria-pressed="${k === cur}">
+      <span class="fw"><img src="${esc(me)}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>
+      <span><b>${esc(f.name)}</b>${f.vis ? `<span class="fr-tag">${f.vis === "public" ? "🌐" : "🔒"}</span>` : ""}</span>
+      ${f.by ? `<small>by ${esc(f.by)}</small>` : (k && f.vis === "private" ? "<small>from the Qlix team</small>" : "")}
+      <small>${k === cur ? "✓ Wearing" : "Wear"}</small></button>`).join("") + (q && shown.length < 2 ? "<p><small>No frames match.</small></p>" : "");
   list.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
     const k = b.dataset.k; if (k === cur) return;
     if (cur && FRAMES.get(cur)?.vis === "private" && FRAMES.get(cur).owner !== uid && !confirm("Your current frame was given by the moderators. If you switch, you can't pick it again yourself. Switch anyway?")) return;
@@ -5200,7 +5229,7 @@ async function renderFrameSettings() {
     if (!subData) return toast("Choose an image for your frame.");
     btn.disabled = true;
     try {
-      await addDoc(collection(db, "frameSubmissions"), { name, img: subData, visibility: document.getElementById("subFrVis").value,
+      await addDoc(collection(db, "frameSubmissions"), { name, img: subData, visibility: document.querySelector('input[name="subFrVis"]:checked').value,
         by: currentUser.uid, byName: currentUser.displayName || "Someone", timestamp: serverTimestamp() });
       subData = ""; prev.hidden = true; document.getElementById("subFrName").value = ""; document.getElementById("subFrFile").value = "";
       toast("Sent! The moderation team will review it."); renderFrameSettings();
@@ -5275,7 +5304,6 @@ document.getElementById("settingsBtn").onclick = () => {
   renderThemes();
   renderColors();
   renderMuted();
-  renderFrameSettings();
   renderBlocked();
   renderAbout();
   renderAccount();
@@ -6391,5 +6419,51 @@ function openWrappedShareDialog(w) {
 </script>
 
 <script type="module" src="account-switcher.js"></script>
+<div class="modal-overlay" id="frameLibModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
+  <div class="modal-body" style="text-align:left; padding-top:28px;">
+    <h3 style="margin:0;">🖼 Frame library</h3>
+    <div class="adm-tabs" role="tablist"><button class="btn btn-sm" role="tab" data-fltab="browse">Browse</button><button class="btn btn-sm" role="tab" data-fltab="create">Create</button></div>
+    <div id="flBrowse">
+      <div class="fl-filter"><input type="search" id="flSearch" placeholder="Search frames" aria-label="Search frames"></div>
+      <div id="myFrameList" class="fl-grid"></div>
+    </div>
+    <div id="flCreate" hidden>
+      <div class="fl-spec">
+        <strong>What your frame needs</strong>
+        <div class="fl-spec-row">
+          <svg viewBox="0 0 120 120" width="120" height="120" aria-label="Frame layout guide" role="img">
+            <rect x="1" y="1" width="118" height="118" fill="none" stroke="currentColor" stroke-dasharray="4 3" opacity=".6"/>
+            <circle cx="60" cy="60" r="56" fill="#b0005a" opacity=".22"/>
+            <circle cx="60" cy="60" r="48" fill="#8fb8e6" stroke="currentColor" stroke-width="1"/>
+            <text x="60" y="58" text-anchor="middle" font-size="9" fill="currentColor">profile pic</text>
+            <text x="60" y="69" text-anchor="middle" font-size="8" fill="currentColor">keep clear</text>
+            <text x="60" y="10" text-anchor="middle" font-size="7" fill="currentColor">frame area</text>
+          </svg>
+          <ul>
+            <li><b>Square image</b>, ideally <b>256 × 256 px</b>. Other sizes get scaled to fit.</li>
+            <li><b>PNG, WebP or GIF</b> with a <b>see-through middle</b>. JPGs can't be see-through, so they'd cover the picture.</li>
+            <li>The profile picture fills the <b>middle 80%</b> (a circle about 205 px wide). Keep your design in the <b>outer ring</b>, about 25 px from each edge. Small bits can overlap the picture's edge.</li>
+            <li>Keep it simple: very detailed images may be too big to upload.</li>
+            <li>Name up to 30 characters.</li>
+            <li>It has to follow the Qlix rules: nothing hateful, sexual, violent or copied from someone else's art or brand. The moderation team checks every frame first.</li>
+          </ul>
+        </div>
+        <button class="btn btn-sm" id="flTemplate" style="align-self:flex-start;">⬇ Download a blank template</button>
+      </div>
+      <div class="fr-add" style="margin:8px 0;">
+        <label for="subFrName" style="font-size:13px;">Frame name</label>
+        <input type="text" id="subFrName" maxlength="30" placeholder="e.g. Static Sky">
+        <label for="subFrFile" style="font-size:13px;">Image</label>
+        <input type="file" id="subFrFile" accept="image/png,image/webp,image/gif">
+        <span class="fw fr-big"><img class="profile-pic" id="subFrMe" alt=""><img class="fr-ov" id="subFrPrev" alt="" hidden></span>
+        <fieldset class="fl-vis"><legend>Who can use it</legend>
+          <label><input type="radio" name="subFrVis" value="public" checked> 🌐 <b>Public</b>: anyone can find it in Browse and wear it</label>
+          <label><input type="radio" name="subFrVis" value="private"> 🔒 <b>Private</b>: only you can wear it</label>
+        </fieldset>
+        <button class="btn btn-sm primary" id="subFrSend">Send for review</button>
+      </div>
+      <div id="mySubList"></div>
+    </div>
+  </div></div></div>
 </body>
 </html>
