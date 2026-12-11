@@ -273,6 +273,10 @@ body.dark .gc-chip{ background:rgba(255,255,255,.12); }
 .fr-add{ display:flex; flex-direction:column; gap:6px; padding:10px; border:1px dashed #aaa; border-radius:12px; margin:10px 0; }
 .fr-add .fw{ align-self:center; margin:12px; }
 .fr-big .profile-pic{ width:64px; height:64px; cursor:default; }
+.fr-sub{ display:flex; align-items:center; gap:10px; padding:8px; border:1px solid rgba(0,0,0,.12); border-radius:10px; margin:6px 0; }
+.fr-sub .fr-sub-txt{ flex:1; min-width:0; font-size:13px; } .fr-sub .fr-sub-txt small{ display:block; opacity:.7; }
+.fr-tag{ font-size:11px; padding:1px 6px; border-radius:8px; background:rgba(0,0,0,.08); margin-left:4px; }
+body.dark .fr-sub{ border-color:rgba(255,255,255,.15); } body.dark .fr-tag{ background:rgba(255,255,255,.12); }
 .fr-menu{ position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:9999; }
 .fr-menu-box{ background:#fff; color:#222; width:90%; max-width:340px; padding:16px; border-radius:var(--radius); display:flex; flex-direction:column; gap:6px; }
 .fr-menu-box button{ display:flex; align-items:center; gap:10px; text-align:left; }
@@ -1211,6 +1215,21 @@ body.dark .eg-body label{ color:#ccc; }
       <button class="btn btn-sm" id="resetColorsBtn" style="background:#eee; align-self:flex-start;">Reset colors</button>
     </div>
     <div class="set-sec">
+      <h4>Profile frame</h4>
+      <div id="myFrameList"></div>
+      <h4 style="margin-top:8px;">Make a frame</h4>
+      <p style="font-size:12px; opacity:.75; margin:0;">Every frame is checked by the moderation team before anyone can use it, to make sure it follows the rules. Upload a square PNG with a see-through middle.</p>
+      <div class="fr-add" style="margin:4px 0;">
+        <input type="text" id="subFrName" maxlength="30" placeholder="Frame name">
+        <input type="file" id="subFrFile" accept="image/png,image/webp,image/gif" aria-label="Frame image">
+        <span class="fw fr-big"><img class="profile-pic" id="subFrMe" alt=""><img class="fr-ov" id="subFrPrev" alt="" hidden></span>
+        <label style="font-size:13px;">Who can use it:
+          <select id="subFrVis"><option value="public">Public: anyone can use it</option><option value="private">Private: only me</option></select></label>
+        <button class="btn btn-sm" id="subFrSend">Send for review</button>
+      </div>
+      <div id="mySubList"></div>
+    </div>
+    <div class="set-sec">
       <h4>Muted users</h4>
       <p style="font-size:12px; opacity:.75; margin:0;">Muted people's posts and comments are hidden from your feeds. They aren't told, and they can still message you.</p>
       <div id="mutedList"></div>
@@ -1470,7 +1489,11 @@ const APP_INFO = {
     "New: Pinned posts. Admins can pin a post to the top of the Everyone feed from its ⋯ menu",
     "Admins choose how long a pin lasts (1 hour up to 30 days, or a custom number of hours), and pins end on their own",
     "Pinned posts show how much time is left, and admins can change or remove a pin at any time",
-    "New theme: Weirdcore. Find it in Settings > Appearance > Theme, with light and dark versions"
+    "New theme: Weirdcore. Find it in Settings > Appearance > Theme, with light and dark versions",
+    "New: You get a notification when someone you follow posts",
+    "New: Make your own profile frames in Settings and send them to the moderation team for review",
+    "Frames can be public (anyone can use them) or private (only you). Pick your frame yourself in Settings",
+    "Fewer phone alerts: you're only buzzed when someone you follow posts, tags you, or comments on or reacts to your posts (plus messages). Everything else still shows in Notifications"
   ]
 };
 
@@ -1539,7 +1562,27 @@ async function notify(recipientId, type, snippet, postId) {
       recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
       type, snippet: snippet || "", postId: postId || null, timestamp: serverTimestamp(), read: false
     });
-  } catch (e) { /* blocked or offline: ignore */ }
+    return true;
+  } catch (e) { return false; /* blocked or offline: ignore */ }
+}
+// Phone/desktop alerts only go out for these; everything else still shows on the Notifications page.
+// (posts from people you follow, tags/mentions, comments and reactions on your posts, and messages)
+const ALERT_TYPES = new Set(["newpost", "mention", "collab", "group_collab", "like", "reply", "creply", "dm", "gchat", "gchat_add"]);
+// tell everyone who follows you that you posted
+async function notifyFollowers(text, postId) {
+  if (!currentUser) return;
+  try {
+    const fs = await getDocs(collection(db, "users", currentUser.uid, "followers"));
+    const ids = fs.docs.map(d => d.id).filter(id => id !== currentUser.uid);
+    const sent = [];
+    for (let i = 0; i < ids.length; i += 25) {
+      const part = ids.slice(i, i + 25), ok = await Promise.all(part.map(id => notify(id, "newpost", text, postId)));
+      part.forEach((id, j) => { if (ok[j]) sent.push(id); }); // skips people who blocked you
+    }
+    // one push call per 15 followers (instead of one each), so the push worker's limits aren't hit
+    const snip = String(text || "").slice(0, 120);
+    for (let i = 0; i < sent.length; i += 15) await pushCall("/push", { toMany: sent.slice(i, i + 15), type: "newpost", snippet: snip, postId }).catch(() => {});
+  } catch (e) {}
 }
 async function markDmRead(senderId) {
   const s = await getDocs(query(collection(db, "notifications"), where("recipientId", "==", currentUser.uid), where("read", "==", false)));
@@ -1682,7 +1725,7 @@ const verifiedReady = Promise.all([
   // moderators = everyone in the "admins" collection (morgan set the read to public in the Firestore rules)
   getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
   getDocs(collection(db, "frameTypes")).then(sn => {
-    sn.docs.forEach(d => { const x = d.data(), img = safeImg(x.img); if (img) FRAMES.set(d.id, { name: String(x.name || "Frame"), img }); });
+    sn.docs.forEach(d => { const x = d.data(), img = safeImg(x.img); if (img) FRAMES.set(d.id, { name: String(x.name || "Frame"), img, vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "" }); });
     return getDocs(collection(db, "frames"));
   }).then(sn => { sn.docs.forEach(d => userFrames.set(d.id, d.data().frame)); }).catch(() => {})
 ]);
@@ -2916,7 +2959,7 @@ function openNotificationsDrawer() {
       item.className = `notif-item ${(n.type === 'dm' || n.type === 'gchat') ? 'notif-dm' : ''}`;
       
       const who = esc(n.senderName);
-      const titles = { mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
+      const titles = { frame_ok: `🖼 Your frame “${esc(n.snippet)}” was approved! Pick it in Settings`, frame_no: `🖼 Your frame wasn't approved: ${esc(n.snippet)}`, newpost: `📝 ${who} posted`, mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
       let titleText = titles[n.type] || `${who} mentioned you`;
       if (n.type === "dm") titleText = `💬 New DM from ${esc(n.senderName)}`;
 
@@ -3423,7 +3466,7 @@ async function enablePush() {
   } catch (e) { /* push unavailable: in-page alerts still work */ }
 }
 function pushForNotification(n) {
-  if (!n || !n.recipientId || n.recipientId === (currentUser && currentUser.uid)) return;
+  if (!n || !n.recipientId || n.recipientId === (currentUser && currentUser.uid) || !ALERT_TYPES.has(n.type) || n.type === "newpost") return; // newpost is sent in batches by notifyFollowers
   pushCall("/push", { to: n.recipientId, type: n.type, snippet: String(n.snippet || "").slice(0, 120), postId: n.postId || null, chatId: n.chatId || null }).catch(() => {});
 }
 async function addDoc(ref, data) { // same as Firestore addDoc, plus a push for every notification written
@@ -3475,8 +3518,8 @@ function listenForNotifications() {
     if (!notifFirst && !pushActive && (tauriApp || ("Notification" in window && Notification.permission === "granted")) && document.hidden) {
       snapshot.docChanges().filter(c => c.type === "added").forEach(c => {
         const n = c.doc.data();
-        if (blockedIds.has(n.senderId)) return;
-        showLocalNotif(n.type === "dm" ? `New message from ${n.senderName}` : n.type === "gchat" ? `${n.senderName} in a group chat` : `Qlix: ${n.senderName} (${n.type})`, n.snippet || "", n.type === "dm" ? "dm-" + n.senderId : n.type === "gchat" ? "gchat-" + n.chatId : "");
+        if (blockedIds.has(n.senderId) || !ALERT_TYPES.has(n.type)) return;
+        showLocalNotif(n.type === "dm" ? `New message from ${n.senderName}` : n.type === "gchat" ? `${n.senderName} in a group chat` : `${n.senderName} ${({ newpost: "posted", mention: "mentioned you", collab: "tagged you in a post", group_collab: "tagged you in a group post", like: "reacted to your post", reply: "commented on your post", creply: "replied to your comment", gchat_add: "added you to a group chat" })[n.type] || "on Qlix"}`, n.snippet || "", n.type === "dm" ? "dm-" + n.senderId : n.type === "gchat" ? "gchat-" + n.chatId : "");
       });
     }
     notifFirst = false;
@@ -3734,6 +3777,7 @@ postBtnEl.onclick = async () => {
     try { await setDoc(ref, data); }
     catch (e) { dropVideo(videoData); throw e; }
     notifyMentions(text, ref.id);
+    notifyFollowers(text, ref.id);
     collabUsers.forEach(c => notify(c.uid, "collab", text, ref.id));
     resetComposer();
     if (feedMode === "all" || feedMode === "following") {
@@ -3844,6 +3888,7 @@ async function publishScheduled(item) {
     if (!(await getDoc(pref)).exists()) {
       await setDoc(pref, { ...data, timestamp: serverTimestamp() });
       notifyMentions(data.text || "", id);
+      notifyFollowers(data.text || "", id);
       (data.collabUids || []).forEach(uid => notify(uid, "collab", data.text || "", id));
       newestId = id;
       if (feedMode === "all" || feedMode === "following") {
@@ -4715,12 +4760,13 @@ function resizeFrame(file, size = 256) {
 }
 const admFrames = async out => {
   const me = avatarSrc(currentUser.photoURL, currentUser.displayName || "");
-  out.innerHTML = `<h4 style="margin:6px 0;">Frame designs</h4><div id="frTypes"></div>
+  out.innerHTML = `<h4 style="margin:6px 0;">Waiting for review</h4><div id="frSubs"></div><h4 style="margin:12px 0 6px;">Frame designs</h4><div id="frTypes"></div>
     <div class="fr-add"><strong>Add a frame</strong>
       <small>Upload a square PNG (about 256×256) with a see-through middle. The profile picture fills the middle 80%, so the frame can poke out around it.</small>
       <input type="text" id="frName" maxlength="30" placeholder="Frame name, e.g. Developer">
       <input type="file" id="frFile" accept="image/png,image/webp,image/gif">
       <span class="fw fr-big"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" id="frPrev" alt="" hidden></span>
+      <label style="font-size:13px;">Who can use it: <select id="frVis"><option value="private">Private: moderators give it out</option><option value="public">Public: anyone can use it</option></select></label>
       <button class="btn btn-sm" id="frSave">Add frame</button></div>
     <h4 style="margin:12px 0 6px;">People with frames</h4><p><small>Give someone a frame from the Users tab with “🖼 Frame”.</small></p><div id="frPeople"></div>`;
   const types = out.querySelector("#frTypes"), prev = out.querySelector("#frPrev");
@@ -4728,7 +4774,11 @@ const admFrames = async out => {
     types.innerHTML = FRAMES.size ? "" : "<p><small>No frame designs yet.</small></p>";
     FRAMES.forEach((f, fid) => {
       const row = document.createElement("div"); row.className = "mod-item";
-      row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" src="${esc(f.img)}" alt=""></span><div><strong>${esc(f.name)}</strong></div></div><div class="mod-actions"></div>`;
+      row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" src="${esc(f.img)}" alt=""></span><div><strong>${esc(f.name)}</strong><span class="fr-tag">${f.vis === "public" ? "🌐 Public" : "🔒 Private"}</span></div></div><div class="mod-actions"></div>`;
+      admBtn(row.querySelector(".mod-actions"), f.vis === "public" ? "Make private" : "Make public", "", async () => {
+        const vis = f.vis === "public" ? "private" : "public";
+        try { await updateDoc(doc(db, "frameTypes", fid), { visibility: vis }); f.vis = vis; drawTypes(); } catch (e) { toast("Couldn't change it."); }
+      });
       admBtn(row.querySelector(".mod-actions"), "Delete", "btn-danger", async () => {
         if (!confirm(`Delete the “${f.name}” frame? Everyone who has it will lose it.`)) return;
         const using = await getDocs(query(collection(db, "frames"), where("frame", "==", fid)));
@@ -4741,6 +4791,33 @@ const admFrames = async out => {
     });
   };
   drawTypes();
+  const subsEl = out.querySelector("#frSubs");
+  try {
+    const sn = await getDocs(collection(db, "frameSubmissions"));
+    if (sn.empty) subsEl.innerHTML = "<p><small>No frames waiting.</small></p>";
+    sn.docs.forEach(d => {
+      const x = d.data(), img = safeImg(x.img), row = document.createElement("div"); row.className = "mod-item";
+      row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(me)}" alt=""><img class="fr-ov" src="${esc(img)}" alt=""></span><div><strong>${esc(x.name)}</strong><span class="fr-tag">${x.visibility === "public" ? "🌐 Public" : "🔒 Private"}</span><br><small>by ${esc(x.byName || "")}</small></div></div><div class="mod-actions"></div>`;
+      const acts = row.querySelector(".mod-actions");
+      admBtn(acts, "Approve", "", async () => {
+        try {
+          const vis = x.visibility === "public" ? "public" : "private", ref = doc(collection(db, "frameTypes"));
+          await setDoc(ref, { name: x.name, img, visibility: vis, owner: x.by, creatorName: x.byName || "", timestamp: serverTimestamp() });
+          FRAMES.set(ref.id, { name: x.name, img, vis, owner: x.by });
+          await deleteDoc(d.ref);
+          notify(x.by, "frame_ok", x.name);
+          toast("Frame approved"); admShow("frames");
+        } catch (e) { toast("Couldn't approve. " + (e.message || "")); }
+      });
+      admBtn(acts, "Reject", "btn-danger", async () => {
+        const why = prompt(`Why is “${x.name}” being rejected? (sent to ${x.byName || "them"})`, "Doesn't follow the rules");
+        if (why === null) return;
+        try { await deleteDoc(d.ref); notify(x.by, "frame_no", `${x.name}: ${why}`); toast("Frame rejected"); admShow("frames"); }
+        catch (e) { toast("Couldn't reject it."); }
+      });
+      subsEl.appendChild(row);
+    });
+  } catch (e) { subsEl.innerHTML = "<p><small>Couldn't load submissions. Check the Firestore rules.</small></p>"; }
   let data = "";
   out.querySelector("#frFile").onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
@@ -4758,8 +4835,9 @@ const admFrames = async out => {
     save.disabled = true;
     try {
       const ref = doc(collection(db, "frameTypes"));
-      await setDoc(ref, { name, img: data, timestamp: serverTimestamp() });
-      FRAMES.set(ref.id, { name, img: data });
+      const vis = out.querySelector("#frVis").value;
+      await setDoc(ref, { name, img: data, visibility: vis, owner: "", timestamp: serverTimestamp() });
+      FRAMES.set(ref.id, { name, img: data, vis, owner: "" });
       toast("Frame added"); admShow("frames");
     } catch (err) { toast("Couldn't add the frame. " + (err.message || "")); save.disabled = false; }
   };
@@ -5069,6 +5147,67 @@ function renderColors() {
 document.getElementById("resetColorsBtn").onclick = () => { customColors = {}; saveColors(); applyColors(); renderColors(); toast("Colors reset"); };
 applyColors();
 
+// ---- Frames: public ones anyone can wear, private ones for their owner (or given by moderators).
+// Old frames have no visibility, so they count as private (moderation/dev team only).
+async function renderFrameSettings() {
+  if (!currentUser) return;
+  await verifiedReady;
+  const uid = currentUser.uid, me = avatarSrc(currentUser.photoURL, currentUser.displayName || "");
+  const cur = userFrames.get(uid) || "";
+  const list = document.getElementById("myFrameList");
+  const usable = [...FRAMES.entries()].filter(([k, f]) => f.vis === "public" || f.owner === uid || k === cur);
+  list.innerHTML = [["", { name: "No frame" }], ...usable].map(([k, f]) =>
+    `<button class="btn btn-sm fr-sub" style="width:100%; text-align:left;" data-k="${esc(k)}" aria-pressed="${k === cur}">
+      <span class="fw"><img src="${esc(me)}" alt="" class="fr-pv" style="width:36px;height:36px;border-radius:50%;object-fit:cover;">${f.img ? `<img class="fr-ov" src="${esc(f.img)}" alt="">` : ""}</span>
+      <span class="fr-sub-txt">${esc(f.name)}${f.vis ? `<span class="fr-tag">${f.vis === "public" ? "🌐 Public" : "🔒 Private"}</span>` : ""}</span>${k === cur ? "✓" : ""}</button>`).join("");
+  list.querySelectorAll("[data-k]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.k; if (k === cur) return;
+    if (cur && FRAMES.get(cur)?.vis === "private" && FRAMES.get(cur).owner !== uid && !confirm("Your current frame was given by the moderators. If you switch, you can't pick it again yourself. Switch anyway?")) return;
+    try {
+      if (k) { await setDoc(doc(db, "frames", uid), { frame: k, timestamp: serverTimestamp() }); userFrames.set(uid, k); }
+      else { await deleteDoc(doc(db, "frames", uid)); userFrames.delete(uid); }
+      toast(k ? "Frame updated" : "Frame removed"); renderFrameSettings();
+    } catch (e) { toast("Couldn't change your frame."); }
+  });
+  document.getElementById("subFrMe").src = me;
+  const subs = document.getElementById("mySubList");
+  try {
+    const sn = await getDocs(query(collection(db, "frameSubmissions"), where("by", "==", uid)));
+    subs.innerHTML = sn.empty ? "" : `<h4 style="margin:8px 0 0;">Waiting for review</h4>`;
+    sn.docs.forEach(d => {
+      const x = d.data(), row = document.createElement("div"); row.className = "fr-sub";
+      row.innerHTML = `<span class="fw"><img src="${esc(me)}" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;"><img class="fr-ov" src="${esc(safeImg(x.img))}" alt=""></span>
+        <span class="fr-sub-txt">${esc(x.name)}<span class="fr-tag">${x.visibility === "public" ? "🌐 Public" : "🔒 Private"}</span><small>⏳ Pending review</small></span><button class="btn btn-sm">Withdraw</button>`;
+      row.querySelector("button").onclick = async () => { try { await deleteDoc(d.ref); toast("Submission withdrawn"); renderFrameSettings(); } catch (e) { toast("Couldn't withdraw it."); } };
+      subs.appendChild(row);
+    });
+  } catch (e) { subs.innerHTML = ""; }
+}
+{
+  let subData = "";
+  const prev = document.getElementById("subFrPrev");
+  document.getElementById("subFrFile").onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      subData = await resizeFrame(file);
+      if (subData.length > 600000) { subData = ""; prev.hidden = true; return toast("That image is too detailed. Try a simpler PNG."); }
+      prev.src = subData; prev.hidden = false;
+    } catch (err) { toast(err.message); }
+  };
+  document.getElementById("subFrSend").onclick = async e => {
+    const btn = e.currentTarget, name = document.getElementById("subFrName").value.trim();
+    if (!name) return toast("Give your frame a name.");
+    if (!subData) return toast("Choose an image for your frame.");
+    btn.disabled = true;
+    try {
+      await addDoc(collection(db, "frameSubmissions"), { name, img: subData, visibility: document.getElementById("subFrVis").value,
+        by: currentUser.uid, byName: currentUser.displayName || "Someone", timestamp: serverTimestamp() });
+      subData = ""; prev.hidden = true; document.getElementById("subFrName").value = ""; document.getElementById("subFrFile").value = "";
+      toast("Sent! The moderation team will review it."); renderFrameSettings();
+    } catch (err) { toast("Couldn't send it. " + (err.message || "")); }
+    btn.disabled = false;
+  };
+}
 async function renderMuted() {
   const box = document.getElementById("mutedList");
   const empty = "<p style='font-size:13px; opacity:.7; margin:0;'>You haven't muted anyone.</p>";
@@ -5136,6 +5275,7 @@ document.getElementById("settingsBtn").onclick = () => {
   renderThemes();
   renderColors();
   renderMuted();
+  renderFrameSettings();
   renderBlocked();
   renderAbout();
   renderAccount();
