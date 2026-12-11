@@ -826,6 +826,21 @@ html[data-theme="weird"] body.dark .comment-item{ background:rgba(255,255,255,.0
 #offlineBar{ padding-top:calc(6px + env(safe-area-inset-top, 0px)); }
 body{ padding-bottom:env(safe-area-inset-bottom, 0px); }
 #toast{ bottom:calc(20px + env(safe-area-inset-bottom, 0px)); }
+
+/* Profile photo cropper */
+.crop-ov{ position:fixed; inset:0; z-index:400; background:rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px)); box-sizing:border-box; }
+.crop-box{ background:#fff; color:#222; border-radius:16px; width:100%; max-width:360px; padding:16px; box-sizing:border-box; display:flex; flex-direction:column; gap:12px; font-family:inherit; }
+body.dark .crop-box{ background:#1e1e1e; color:#eee; }
+.crop-box h3{ margin:0; font-size:16px; text-align:center; }
+.crop-stage{ position:relative; width:100%; aspect-ratio:1; border-radius:12px; overflow:hidden; background:#111; touch-action:none; cursor:grab; outline:none; }
+.crop-stage:active{ cursor:grabbing; }
+.crop-stage:focus-visible{ box-shadow:0 0 0 3px #2e86de; }
+.crop-stage canvas{ display:block; width:100%; height:100%; }
+.crop-mask{ position:absolute; inset:0; border-radius:50%; box-shadow:0 0 0 999px rgba(0,0,0,.55); border:2px solid rgba(255,255,255,.85); pointer-events:none; }
+.crop-row{ display:flex; align-items:center; gap:10px; font-size:13px; }
+.crop-row input[type=range]{ flex:1; accent-color:#547538; }
+.crop-btns{ display:flex; gap:8px; justify-content:flex-end; }
+.crop-hint{ font-size:11px; opacity:.7; text-align:center; margin:-4px 0 0; }
 /* Safe-area fixes: keep drawer + modal controls clear of the notch / Dynamic Island */
 .dm-drawer{ height:100vh; height:100dvh; }
 .dm-header{ padding-top:calc(14px + env(safe-area-inset-top, 0px)); padding-right:calc(14px + env(safe-area-inset-right, 0px)); }
@@ -1847,6 +1862,96 @@ function resizeImage(file, max, square, quality = 0.65) {
       res(c.toDataURL("image/jpeg", quality));
     };
     img.onerror = () => rej(new Error("That file isn't a usable image."));
+    img.src = url;
+  });
+}
+
+// Profile photo cropper: drag to move, pinch/scroll/slider to zoom, rotate. Resolves to a JPEG data URL, or null if cancelled.
+function cropAvatar(file, out = 128, quality = 0.75) {
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That file isn't a usable image.")); };
+    img.onload = () => {
+      const ov = document.createElement("div");
+      ov.className = "crop-ov";
+      ov.innerHTML = `<div class="crop-box" role="dialog" aria-modal="true" aria-label="Crop profile photo">
+        <h3>Crop your photo</h3>
+        <div class="crop-stage" tabindex="0" aria-label="Photo. Drag or use arrow keys to move, plus and minus to zoom."><canvas></canvas><div class="crop-mask"></div></div>
+        <p class="crop-hint">Drag to reposition. Pinch or scroll to zoom.</p>
+        <div class="crop-row"><span aria-hidden="true">🔍</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><button class="btn btn-sm" data-rot type="button" aria-label="Rotate 90 degrees" title="Rotate">⟳</button></div>
+        <div class="crop-btns"><button class="btn btn-sm" data-cancel type="button">Cancel</button><button class="btn btn-sm" data-apply type="button" style="background:#547538;color:#fff">Use photo</button></div>
+      </div>`;
+      document.body.appendChild(ov);
+      const stage = ov.querySelector(".crop-stage"), cv = stage.querySelector("canvas"), ctx = cv.getContext("2d");
+      const zoomEl = ov.querySelector("input[type=range]");
+      let S = 0, rot = 0, zoom = 1, x = 0, y = 0; // x,y = image centre offset from stage centre, in stage px
+      const dims = () => rot % 180 ? [img.height, img.width] : [img.width, img.height];
+      const base = () => { const [w, h] = dims(); return S / Math.min(w, h); }; // "cover" scale
+      const clamp = () => {
+        const [w, h] = dims(), k = base() * zoom;
+        const mx = Math.max(0, (w * k - S) / 2), my = Math.max(0, (h * k - S) / 2);
+        x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
+      };
+      const paint = (c, size) => {
+        const g = c.getContext("2d"), f = size / S, k = base() * zoom * f;
+        g.save(); g.fillStyle = "#fff"; g.fillRect(0, 0, size, size);
+        g.translate(size / 2 + x * f, size / 2 + y * f); g.rotate(rot * Math.PI / 180);
+        g.imageSmoothingQuality = "high";
+        g.drawImage(img, -img.width * k / 2, -img.height * k / 2, img.width * k, img.height * k);
+        g.restore();
+      };
+      const draw = () => { clamp(); paint(cv, cv.width); };
+      const fit = () => {
+        const r = stage.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+        const old = S; S = r.width; cv.width = cv.height = Math.round(S * dpr);
+        if (old) { x *= S / old; y *= S / old; }
+        // paint() works in canvas px; keep x,y in CSS px by painting at S*dpr with factor dpr
+        draw();
+      };
+      const setZoom = (z, cx = 0, cy = 0) => { // zoom around a point (stage-centre coords)
+        z = Math.min(4, Math.max(1, z));
+        const r = z / zoom; x = cx - (cx - x) * r; y = cy - (cy - y) * r; zoom = z; zoomEl.value = z; draw();
+      };
+
+      const pts = new Map(); let pinch0 = null;
+      const local = e => { const r = stage.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+      stage.addEventListener("pointerdown", e => { stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, local(e)); pinch0 = null; });
+      stage.addEventListener("pointermove", e => {
+        if (!pts.has(e.pointerId)) return;
+        const prev = pts.get(e.pointerId), cur = local(e); pts.set(e.pointerId, cur);
+        if (pts.size === 1) { x += cur[0] - prev[0]; y += cur[1] - prev[1]; draw(); }
+        else if (pts.size === 2) {
+          const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          if (pinch0) { x += m[0] - pinch0.m[0]; y += m[1] - pinch0.m[1]; setZoom(zoom * d / pinch0.d, m[0], m[1]); }
+          pinch0 = { d, m };
+        }
+      });
+      const up = e => { pts.delete(e.pointerId); pinch0 = null; };
+      stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
+      stage.addEventListener("wheel", e => { e.preventDefault(); const [cx, cy] = local(e); setZoom(zoom * Math.exp(-e.deltaY * 0.0015), cx, cy); }, { passive: false });
+      zoomEl.oninput = () => setZoom(+zoomEl.value);
+      ov.querySelector("[data-rot]").onclick = () => { rot = (rot + 90) % 360; const t = x; x = -y; y = t; draw(); };
+
+      const done = val => { ro.disconnect(); window.removeEventListener("keydown", key, true); URL.revokeObjectURL(url); ov.remove(); res(val); };
+      const key = e => {
+        const step = e.shiftKey ? 20 : 6;
+        if (e.key === "Escape") { e.preventDefault(); done(null); }
+        else if (e.key === "Enter") { e.preventDefault(); apply(); }
+        else if (document.activeElement === stage && e.key.startsWith("Arrow")) {
+          e.preventDefault();
+          if (e.key === "ArrowLeft") x += step; if (e.key === "ArrowRight") x -= step;
+          if (e.key === "ArrowUp") y += step; if (e.key === "ArrowDown") y -= step; draw();
+        } else if (e.key === "+" || e.key === "=") setZoom(zoom * 1.1);
+        else if (e.key === "-") setZoom(zoom / 1.1);
+      };
+      const apply = () => { const c = document.createElement("canvas"); c.width = c.height = out; paint(c, out); done(c.toDataURL("image/jpeg", quality)); };
+      window.addEventListener("keydown", key, true);
+      ov.querySelector("[data-cancel]").onclick = () => done(null);
+      ov.querySelector("[data-apply]").onclick = apply;
+      ov.addEventListener("pointerdown", e => { if (e.target === ov) done(null); });
+      const ro = new ResizeObserver(fit); ro.observe(stage);
+      stage.focus();
+    };
     img.src = url;
   });
 }
@@ -4265,7 +4370,7 @@ obEl("obBio").addEventListener("input", e => { obDirty.bio = true; obEl("obBioCo
 obEl("obPhotoBtn").onclick = () => obEl("obAvatarFile").click();
 obEl("obAvatarFile").onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { obPhoto = await resizeImage(f, 96, true, 0.7); obDirty.photo = true; obPreview(); }
+  try { const d = await cropAvatar(f); if (d) { obPhoto = d; obDirty.photo = true; obPreview(); } }
   catch (err) { toast(err.message); }
   e.target.value = "";
 };
@@ -4962,8 +5067,9 @@ document.getElementById("headerFile").onchange = async (e) => {
 document.getElementById("avatarFile").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
-  try { document.getElementById("editAvatarInput").value = await resizeImage(f, 96, true, 0.7); toast("Photo ready. Press Save Changes."); }
+  try { const d = await cropAvatar(f); if (d) { document.getElementById("editAvatarInput").value = d; toast("Photo ready. Press Save Changes."); } }
   catch (err) { toast(err.message); }
+  e.target.value = "";
 };
 
 // Trending hashtags
