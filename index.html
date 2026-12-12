@@ -821,6 +821,31 @@ html[data-theme="weird"] .comment-item{ background:rgba(255,255,255,.5); }
 html[data-theme="weird"] body.dark .comment-item{ background:rgba(255,255,255,.07); }
 @media (prefers-reduced-motion: reduce){ html[data-theme="weird"] .feed > .post{ transform:none !important; } }
 
+/* --- Frutiger Metro: flat vector rings, loud colour, black bars, hard offset shadows --- */
+html[data-theme="fmetro"]{
+  --t-font:"Trebuchet MS","Century Gothic","Segoe UI",sans-serif;
+  --t-bg:radial-gradient(circle at 0 100%,#ff3d9a 0 90px,#fff 90px 104px,#ff8a1f 104px 170px,#fff 170px 180px,#ffd60a 180px 240px,transparent 241px),radial-gradient(circle at 100% 12%,#b6e51d 0 70px,#fff 70px 82px,#b6e51d 82px 112px,transparent 113px 140px,#fff 140px 148px,transparent 149px),#16bfd6;
+  --t-bg-dark:radial-gradient(circle at 0 100%,#8c145a 0 90px,#1b0b2e 90px 104px,#8a3d0a 104px 170px,#1b0b2e 170px 180px,#6b5800 180px 240px,transparent 241px),radial-gradient(circle at 100% 12%,#3f5c00 0 70px,#1b0b2e 70px 82px,#3f5c00 82px 112px,transparent 113px 140px,#00707f 140px 148px,transparent 149px),#1b0b2e;
+  --t-top:#0d0d0d; --t-title:#fff; --t-accent:#c4106a; --t-text:#111;
+  --t-sent:#c4106a; --t-recv:#e4f7a8; --t-recv-dark:#35264f;
+  --panel:#fff; --radius:18px; --shadow:5px 5px 0 rgba(13,13,13,.85);
+  --on-bg:#08181c; --on-bg-soft:#08181c; --chip:rgba(255,255,255,.9); --text-shadow-bg:none; --btn-bg:#e8edf0;
+}
+html[data-theme="fmetro"] body.dark{
+  --panel:#27183f; --shadow:5px 5px 0 rgba(255,61,154,.6);
+  --on-bg:#fff; --on-bg-soft:rgba(255,255,255,.9); --chip:rgba(39,24,63,.92); --btn-bg:#3d2b5c;
+}
+html[data-theme="fmetro"] .topbar{ border-bottom:6px solid; border-image:linear-gradient(90deg,#ff3d9a 0 25%,#ff8a1f 0 50%,#b6e51d 0 75%,#16bfd6 0) 1; }
+html[data-theme="fmetro"] .logo{ font-size:22px; letter-spacing:-.5px; }
+html[data-theme="fmetro"] .card, html[data-theme="fmetro"] .composer, html[data-theme="fmetro"] .post{ border-top:7px solid #ff3d9a; }
+html[data-theme="fmetro"] .feed > .post:nth-child(4n+2){ border-top-color:#ff8a1f; }
+html[data-theme="fmetro"] .feed > .post:nth-child(4n+3){ border-top-color:#8fbf00; }
+html[data-theme="fmetro"] .feed > .post:nth-child(4n+4){ border-top-color:#0aa5bd; }
+html[data-theme="fmetro"] .welcome-banner, html[data-theme="fmetro"] .site-footer, html[data-theme="fmetro"] .app-card, html[data-theme="fmetro"] .trend-card, html[data-theme="fmetro"] #groupsCard{ background:var(--chip); border-radius:var(--radius); }
+html[data-theme="fmetro"] .btn{ border-radius:999px; }
+html[data-theme="fmetro"] .primary{ background:#c4106a; color:#fff; }
+html[data-theme="fmetro"] .feed-tab.active, html[data-theme="fmetro"] body.dark .feed-tab.active{ background:#0d0d0d; color:#fff; }
+
 /* ---- Installed-app (PWA) polish: keep content clear of the notch and home bar ---- */
 .topbar{ padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
 #offlineBar{ padding-top:calc(6px + env(safe-area-inset-top, 0px)); }
@@ -5271,7 +5296,9 @@ const THEMES = {
   metallic: { name: "Metallic", swatch: "linear-gradient(180deg,#c8102e 0 34%,#e3e5e8 34% 58%,#8e949a 58%)",
     colors: { bg: "#b4b9be", title: "#1b1d20", top: "#c8102e", sent: "#b3122a", recv: "#d3d6da", accent: "#b3122a" } },
   weird:   { name: "Weirdcore", swatch: "linear-gradient(180deg,#8fb8e6 0 55%,#111 55% 60%,#e9eef0 60% 65%,#111 65%)",
-    colors: { bg: "#a9c8ea", title: "#1a1a1a", top: "#bdbdbd", sent: "#7a9a6a", recv: "#f4f1d8", accent: "#b0005a" } }
+    colors: { bg: "#a9c8ea", title: "#1a1a1a", top: "#bdbdbd", sent: "#7a9a6a", recv: "#f4f1d8", accent: "#b0005a" } },
+  fmetro:  { name: "Frutiger Metro", swatch: "radial-gradient(circle at 25% 100%,#ff3d9a 0 12px,#fff 12px 15px,#ff8a1f 15px 26px,#b6e51d 26px 34px,#16bfd6 34px)",
+    colors: { bg: "#16bfd6", title: "#08181c", top: "#0d0d0d", sent: "#c4106a", recv: "#e4f7a8", accent: "#c4106a" } }
 };
 let currentTheme = "default";
 try { let t = localStorage.getItem("qlixTheme"); if (t === "patco") t = "metallic"; if (t && THEMES[t]) currentTheme = t; } catch {}
