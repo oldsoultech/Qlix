@@ -1485,7 +1485,7 @@ import {
 
 import { updatePassword, verifyBeforeUpdateEmail, linkWithPopup, linkWithCredential, unlink } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { sendPasswordResetEmail, deleteUser, reauthenticateWithCredential, reauthenticateWithPopup, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
-import { orderBy, limit, startAfter, getCountFromServer, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+import { orderBy, limit, startAfter, getCountFromServer, Timestamp, deleteField, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 import { getStorage, ref as sRef, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-storage.js";
 
 const firebaseConfig = {
@@ -4716,7 +4716,7 @@ function resetUserMeta() {
 }
 
 // Admin panel (every action is also enforced by your Firestore rules, so hiding the button is only cosmetic)
-const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["banned", "Banned"], ["verified", "Verified"], ["frames", "Frames"], ["mods", "Moderators"]];
+const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["verified", "Verified"], ["frames", "Frames"], ["mods", "Moderators"]];
 let admSeq = 0;
 function openMod(tab) {
   if (!isAdmin) return;
@@ -4736,7 +4736,7 @@ async function admShow(tab) {
   body.innerHTML = "<p>Loading…</p>";
   try {
     const out = document.createElement("div");
-    await ({ overview: admOverview, reports: admReports, users: admUsers, banned: admBanned, verified: admVerified, frames: admFrames, mods: admMods }[tab])(out);
+    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, verified: admVerified, frames: admFrames, mods: admMods }[tab])(out);
     if (seq !== admSeq) return; // user clicked another tab meanwhile
     body.innerHTML = ""; body.appendChild(out);
   } catch (e) { if (seq === admSeq) body.innerHTML = "<p>Couldn't load this tab. " + esc(e.message || "") + "</p>"; }
@@ -4756,7 +4756,7 @@ async function admOverview(out) {
     ["Users", collection(db, "users")],
     ["Posts", collection(db, "posts")],
     ["Posts (24h)", query(collection(db, "posts"), where("timestamp", ">=", day))],
-    ["Groups", collection(db, "groups")],
+    ["Groups", collection(db, "groups"), "groups"],
     ["Open reports", collection(db, "reports"), "reports"],
     ["Banned", collection(db, "banned"), "banned"],
     ["Verified", collection(db, "verified"), "verified"],
@@ -5003,6 +5003,58 @@ const admMods = async out => {
   out.insertAdjacentHTML("beforeend", "<p><small>To add a moderator, find them in the Users tab and press “Make mod”.</small></p>");
   await admList(out, "admins", "No moderators yet.");
 };
+
+const admGroups = async out => {
+  const sn = await getDocs(query(collection(db, "groups"), orderBy("nameLower"), limit(200)));
+  if (sn.empty) { out.innerHTML = "<p>No groups yet.</p>"; return; }
+  sn.docs.forEach(d => {
+    const g = d.data(), row = document.createElement("div");
+    row.className = "mod-item";
+    row.innerHTML = `<div><strong>${g.privacy === "private" ? "🔒" : "🌐"} ${esc(g.name)}</strong></div><div class="mod-actions"></div>`;
+    admBtn(row.querySelector(".mod-actions"), "Add all users", "", b => addEveryoneToGroup(d.id, g, b));
+    out.appendChild(row);
+  });
+};
+
+async function addEveryoneToGroup(gid, g, btn) {
+  const warning = g.privacy === "private" ? " This group is private, so everyone will be able to see its existing posts." : "";
+  if (!confirm(`Add every user to “${g.name}”?${warning}`)) return;
+  const tell = confirm("Also notify each person who gets added?\nOK = notify them, Cancel = add them quietly.");
+
+  const [users, members, banned] = await Promise.all([
+    getDocs(collection(db, "users")),
+    getDocs(collection(db, "groups", gid, "members")),
+    getDocs(collection(db, "banned"))
+  ]);
+  // leave current members (and their roles) alone, and don't add banned accounts
+  const skip = new Set([...members.docs, ...banned.docs].map(d => d.id));
+  const todo = users.docs.filter(d => !skip.has(d.id));
+  if (!todo.length) return toast("Everyone is already in this group.");
+
+  const label = btn.textContent;
+  let added = 0, failed = 0, firstError = "";
+  for (let i = 0; i < todo.length; i += 20) {
+    await Promise.all(todo.slice(i, i + 20).map(async d => {
+      const u = d.data(), batch = writeBatch(db);
+      // both records succeed or fail together
+      batch.set(doc(db, "groups", gid, "members", d.id), { role: "member", name: u.displayName || u.handle || "User", joinedAt: serverTimestamp() });
+      batch.set(doc(db, "users", d.id, "groups", gid), { name: g.name, joinedAt: serverTimestamp() }, { merge: true });
+      try {
+        await batch.commit();
+        added++;
+        if (tell) await notify(d.id, "group_add", g.name, gid, gid);
+      } catch (e) {
+        failed++;
+        firstError = firstError || e.code || e.message;
+      }
+    }));
+    btn.textContent = `Adding ${added + failed}/${todo.length}…`;
+  }
+  btn.textContent = label;
+
+  if (failed) alert(`Added ${added}. ${failed} failed (${firstError}).` + (firstError === "permission-denied" ? " Check your Firestore rules." : ""));
+  else toast(`Added ${added} ${added === 1 ? "person" : "people"} to ${g.name}`);
+}
 
 document.getElementById("modBtn").onclick = () => openMod("reports");
 
