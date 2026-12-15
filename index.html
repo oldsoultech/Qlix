@@ -846,6 +846,62 @@ html[data-theme="fmetro"] .btn{ border-radius:999px; }
 html[data-theme="fmetro"] .primary{ background:#c4106a; color:#fff; }
 html[data-theme="fmetro"] .feed-tab.active, html[data-theme="fmetro"] body.dark .feed-tab.active{ background:#0d0d0d; color:#fff; }
 
+/* --- Femboy: soft pastel pink / baby blue / white, pill shapes, hearts and polka dots --- */
+html[data-theme="femboy"]{
+  --t-bg:linear-gradient(180deg,#bfe6ff 0%,#ffd3e6 30%,#fff4fa 52%,#ffd3e6 74%,#bfe6ff 100%);
+  --t-bg-dark:linear-gradient(180deg,#1f2b4d 0%,#3a2150 45%,#4d2160 75%,#1f2b4d 100%);
+  --t-top:linear-gradient(90deg,#ec5fa0,#b98bf0 55%,#4aa8ee);
+  --t-title:#fff; --t-accent:#d6458f; --t-text:#4a2545;
+  --t-sent:linear-gradient(135deg,#f0629f,#b58af0); --t-recv:#ffeaf4; --t-recv-dark:#4a2a5e;
+  --panel:rgba(255,255,255,.76); --radius:24px;
+  --shadow:0 8px 22px rgba(214,69,143,.22), inset 0 1px 0 #fff;
+  --on-bg:#5a2150; --on-bg-soft:rgba(90,33,80,.82); --chip:rgba(255,255,255,.65); --text-shadow-bg:0 1px 0 rgba(255,255,255,.8);
+  --btn-bg:#ffe0ef;
+}
+html[data-theme="femboy"] body.dark{
+  --panel:rgba(46,26,66,.8);
+  --shadow:0 0 18px rgba(255,140,200,.3);
+  --on-bg:#ffe3f1; --on-bg-soft:rgba(255,227,241,.88); --chip:rgba(255,170,214,.16); --text-shadow-bg:0 0 8px rgba(255,140,200,.5);
+  --btn-bg:rgba(255,170,214,.18);
+}
+/* soft polka dots floating over the background */
+html[data-theme="femboy"] body::before{
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background-image:radial-gradient(circle,rgba(255,255,255,.7) 2px,transparent 3px),radial-gradient(circle,rgba(255,150,205,.28) 3px,transparent 4px);
+  background-size:46px 46px,46px 46px; background-position:0 0,23px 23px;
+}
+html[data-theme="femboy"] body.dark::before{
+  background-image:radial-gradient(circle,rgba(255,255,255,.14) 2px,transparent 3px),radial-gradient(circle,rgba(255,140,200,.2) 3px,transparent 4px);
+}
+html[data-theme="femboy"] .topbar{ border-bottom:3px solid #fff; box-shadow:0 4px 14px rgba(214,69,143,.35); }
+html[data-theme="femboy"] .logo{ text-shadow:0 1px 3px rgba(120,20,80,.55); }
+html[data-theme="femboy"] .logo::after{ content:" \2661"; font-weight:400; }
+html[data-theme="femboy"] .card, html[data-theme="femboy"] .composer, html[data-theme="femboy"] .post{ border:2px solid #fff; }
+html[data-theme="femboy"] body.dark .card, html[data-theme="femboy"] body.dark .composer, html[data-theme="femboy"] body.dark .post{ border-color:rgba(255,160,210,.45); }
+html[data-theme="femboy"] .welcome-banner{ background:var(--chip); border:2px dashed #ff9ccb; }
+html[data-theme="femboy"] .welcome-heading{ font-weight:700; }
+html[data-theme="femboy"] .welcome-heading::before{ content:"\2727  "; }
+html[data-theme="femboy"] .welcome-heading::after{ content:"  \2727"; }
+html[data-theme="femboy"] .btn, html[data-theme="femboy"] .btn-sm{ border-radius:999px; }
+html[data-theme="femboy"] textarea, html[data-theme="femboy"] input[type="text"], html[data-theme="femboy"] input[type="email"], html[data-theme="femboy"] input[type="password"], html[data-theme="femboy"] select{ background:#fff; border:2px solid #ffc2de; color:#4a2545; }
+html[data-theme="femboy"] body.dark textarea, html[data-theme="femboy"] body.dark input[type="text"], html[data-theme="femboy"] body.dark input[type="email"], html[data-theme="femboy"] body.dark input[type="password"], html[data-theme="femboy"] body.dark select{ background:#2d1b3d; border-color:#7a4a8f; color:#f6e6ff; }
+html[data-theme="femboy"] .primary{ background:#fff; border:2px solid #ffb3d6; box-shadow:0 2px 0 #ffb3d6; }
+html[data-theme="femboy"] body.dark .primary{ background:#4a2a5e; border-color:#ff9ccb; box-shadow:0 2px 0 #ff9ccb; color:var(--c-accent,#ffd3ea); }
+html[data-theme="femboy"] .btn-follow{ background:#e0509a; }
+html[data-theme="femboy"] .btn-follow.following{ background:#9b7bb8; }
+html[data-theme="femboy"] .topbar .btn:not(.primary):not(.btn-danger){ background:rgba(120,20,80,.28) !important; }
+html[data-theme="femboy"] .feed-tab.active{ background:#e0509a; color:#fff; }
+html[data-theme="femboy"] body.dark .feed-tab.active{ background:#ff9ccb; color:#3a0f2e; }
+html[data-theme="femboy"] .comment-item{ background:rgba(255,255,255,.65); }
+html[data-theme="femboy"] body.dark .comment-item{ background:rgba(255,255,255,.08); }
+html[data-theme="femboy"] .dm-bubble{ box-shadow:0 2px 6px rgba(214,69,143,.25), inset 0 1px 0 rgba(255,255,255,.5); }
+html[data-theme="femboy"] .user-handle-sub, html[data-theme="femboy"] .post-timestamp, html[data-theme="femboy"] .counter{ color:rgba(74,37,69,.68); }
+html[data-theme="femboy"] body.dark .user-handle-sub, html[data-theme="femboy"] body.dark .post-timestamp, html[data-theme="femboy"] body.dark .counter{ color:rgba(255,255,255,.7); }
+html[data-theme="femboy"] .mention-link, html[data-theme="femboy"] .tag-link, html[data-theme="femboy"] .auto-link{ color:#c2257f; }
+html[data-theme="femboy"] body.dark .mention-link, html[data-theme="femboy"] body.dark .tag-link, html[data-theme="femboy"] body.dark .auto-link{ color:#ffb3da; }
+html[data-theme="femboy"] .profile-modal .btn-sm:not(.primary):not(.btn-danger):not(.btn-follow){ background:#ffe0ef; color:#4a2545; }
+html[data-theme="femboy"] body.dark .profile-modal .btn-sm:not(.primary):not(.btn-danger):not(.btn-follow){ background:#5a2f70 !important; }
+
 /* ---- Installed-app (PWA) polish: keep content clear of the notch and home bar ---- */
 .topbar{ padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
 #offlineBar{ padding-top:calc(6px + env(safe-area-inset-top, 0px)); }
@@ -5298,7 +5354,9 @@ const THEMES = {
   weird:   { name: "Weirdcore", swatch: "linear-gradient(180deg,#8fb8e6 0 55%,#111 55% 60%,#e9eef0 60% 65%,#111 65%)",
     colors: { bg: "#a9c8ea", title: "#1a1a1a", top: "#bdbdbd", sent: "#7a9a6a", recv: "#f4f1d8", accent: "#b0005a" } },
   fmetro:  { name: "Frutiger Metro", swatch: "radial-gradient(circle at 25% 100%,#ff3d9a 0 12px,#fff 12px 15px,#ff8a1f 15px 26px,#b6e51d 26px 34px,#16bfd6 34px)",
-    colors: { bg: "#16bfd6", title: "#08181c", top: "#0d0d0d", sent: "#c4106a", recv: "#e4f7a8", accent: "#c4106a" } }
+    colors: { bg: "#16bfd6", title: "#08181c", top: "#0d0d0d", sent: "#c4106a", recv: "#e4f7a8", accent: "#c4106a" } },
+  femboy:  { name: "Femboy", swatch: "linear-gradient(135deg,#ffb3d9,#e2b8ff 50%,#a8dcff)",
+    colors: { bg: "#ffd3e6", title: "#5a2150", top: "#ec5fa0", sent: "#f0629f", recv: "#ffeaf4", accent: "#d6458f" } }
 };
 let currentTheme = "default";
 try { let t = localStorage.getItem("qlixTheme"); if (t === "patco") t = "metallic"; if (t && THEMES[t]) currentTheme = t; } catch {}
