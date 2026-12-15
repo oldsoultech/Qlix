@@ -7,7 +7,71 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#547538">
 <link rel="icon" href="icon-192.png">
-<script>try{var _t=localStorage.getItem("qlixTheme");if(_t==="patco"){_t="metallic";localStorage.setItem("qlixTheme",_t);}if(_t&&_t!=="default")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
+<script>try{
+/* Community theme engine: turns a small validated "spec" into CSS. Only hex colours, bounded numbers and
+   whitelisted keywords are ever read, so a theme can't inject arbitrary CSS, images or scripts. */
+window.qlixThemeParts=function(s){
+  s=s||{};
+  var HX=/^#[0-9a-f]{6}$/i;
+  var col=function(v,d){return typeof v==="string"&&HX.test(v)?v.toLowerCase():d};
+  var num=function(v,lo,hi,d){v=Math.round(Number(v));return isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
+  var pick=function(v,l,d){return l.indexOf(v)>=0?v:d};
+  var rgb=function(h){var x=parseInt(h.slice(1),16);return[x>>16,x>>8&255,x&255]};
+  var hex=function(a){return"#"+a.map(function(v){return("0"+Math.max(0,Math.min(255,Math.round(v))).toString(16)).slice(-2)}).join("")};
+  var mix=function(a,b,t){var p=rgb(a),q=rgb(b);return hex(p.map(function(v,i){return v+(q[i]-v)*t}))};
+  var lum=function(h){var p=rgb(h);return(p[0]*299+p[1]*587+p[2]*114)/1000};
+  var rgba=function(h,a){var p=rgb(h);return"rgba("+p[0]+","+p[1]+","+p[2]+","+a+")"};
+  var darkTo=function(h,m){for(var i=0;i<12&&lum(h)>m;i++)h=mix(h,"#000000",.2);return h};
+  var lightTo=function(h,m){for(var i=0;i<12&&lum(h)<m;i++)h=mix(h,"#ffffff",.2);return h};
+  var n={};
+  n.bg1=col(s.bg1,"#547538"); n.bg2=col(s.bg2,n.bg1); n.angle=num(s.angle,0,360,160);
+  n.top=darkTo(col(s.top,"#000000"),150);          /* top bar always carries white text */
+  n.accent=darkTo(col(s.accent,"#547538"),165);    /* sits on white buttons */
+  n.sent=darkTo(col(s.sent,"#547538"),165);        /* white text inside */
+  n.recv=lightTo(col(s.recv,"#e0e0e0"),170);       /* dark text inside */
+  n.panel=col(s.panel,"#ffffff"); n.glass=num(s.glass,40,100,75); n.radius=num(s.radius,0,32,16);
+  n.shape=pick(s.shape,["pill","round","square"],"round");
+  n.cards=pick(s.cards,["shadow","flat","outline"],"shadow");
+  n.font=pick(s.font,["default","rounded","sans","serif","mono","hand"],"default");
+  n.dbg1=darkTo(col(s.dbg1,mix(n.bg1,"#0c0c12",.82)),110);
+  n.dbg2=darkTo(col(s.dbg2,mix(n.bg2,"#0c0c12",.82)),110);
+  var fonts={rounded:"'Nunito','Quicksand','Trebuchet MS',sans-serif",sans:"system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",serif:"Georgia,'Times New Roman',serif",mono:"ui-monospace,'SF Mono',Menlo,Consolas,monospace",hand:"'Comic Sans MS','Chalkboard SE',cursive"};
+  var g=function(a,b){return a===b?a:"linear-gradient("+n.angle+"deg,"+a+","+b+")"};
+  var pageLight=lum(mix(n.bg1,n.bg2,.5))>150, panelLight=lum(n.panel)>140, ink=pageLight?"#1d1d26":"#ffffff", shadow=n.cards==="shadow";
+  var light={
+    "--t-bg":g(n.bg1,n.bg2),"--t-bg-dark":g(n.dbg1,n.dbg2),"--t-top":n.top,"--t-title":"#ffffff","--t-accent":n.accent,
+    "--t-text":panelLight?"#1c1c24":"#f4f4f8","--t-sent":n.sent,"--t-recv":n.recv,"--t-recv-dark":mix(n.recv,"#000000",.72),
+    "--panel":rgba(n.panel,n.glass/100),"--radius":n.radius+"px","--shadow":shadow?"0 8px 24px rgba(0,0,0,.28)":"none",
+    "--on-bg":ink,"--on-bg-soft":rgba(ink,.82),"--chip":pageLight?"rgba(255,255,255,.6)":"rgba(255,255,255,.2)",
+    "--text-shadow-bg":pageLight?"0 1px 0 rgba(255,255,255,.6)":"0 1px 3px rgba(0,0,0,.35)",
+    "--btn-bg":panelLight?mix(n.panel,"#000000",.08):mix(n.panel,"#ffffff",.18),
+    "--btn-radius":{pill:"999px",round:"12px",square:"0"}[n.shape],
+    "--card-border":n.cards==="outline"?rgba(ink,.55):"transparent"
+  };
+  if(n.font!=="default")light["--t-font"]=fonts[n.font];
+  var dark={"--t-text":"#f4f4f8","--panel":rgba(mix(n.dbg1,"#000000",.4),n.glass/100),"--shadow":shadow?"0 8px 24px rgba(0,0,0,.5)":"none",
+    "--on-bg":"#ffffff","--on-bg-soft":"rgba(255,255,255,.88)","--chip":"rgba(255,255,255,.14)","--text-shadow-bg":"0 1px 3px rgba(0,0,0,.5)",
+    "--btn-bg":"rgba(255,255,255,.14)","--card-border":n.cards==="outline"?"rgba(255,255,255,.4)":"transparent"};
+  var R=function(sels,body,isDark){return sels.split(",").map(function(x){return'html[data-theme="custom"] '+(isDark?"body.dark ":"")+x.trim()}).join(",")+"{"+body+"}"};
+  var rules=[];
+  if(n.shape==="pill")rules.push(R(".btn,.btn-sm,.feed-tab","border-radius:999px"));
+  if(n.shape==="square")rules.push(R(".btn,.btn-sm,.feed-tab,textarea,input[type=text],input[type=email],input[type=password],select","border-radius:0"));
+  if(n.cards==="outline")rules.push(R(".card,.composer,.post","border:2px solid var(--card-border)"));
+  rules.push(R(".feed-tab.active","background:"+n.accent+";color:#fff"));
+  rules.push(R(".feed-tab.active","background:"+lightTo(n.accent,170)+";color:#14141a",true));
+  rules.push(R(".mention-link,.tag-link,.auto-link","color:"+n.accent));
+  rules.push(R(".mention-link,.tag-link,.auto-link","color:"+lightTo(n.accent,170),true));
+  if(!panelLight)rules.push(R(".user-handle-sub,.post-timestamp,.counter","color:rgba(255,255,255,.7)"));
+  return{light:light,dark:dark,rules:rules,norm:n};
+};
+window.qlixThemeCss=function(s){
+  var p=window.qlixThemeParts(s),o=function(m){return Object.keys(m).map(function(k){return k+":"+m[k]}).join(";")};
+  return'html[data-theme="custom"]{'+o(p.light)+'}html[data-theme="custom"] body.dark{'+o(p.dark)+'}\n'+p.rules.join("\n");
+};
+}catch(e){}</script>
+<script>try{var _t=localStorage.getItem("qlixTheme");if(_t==="patco"){_t="metallic";localStorage.setItem("qlixTheme",_t);}
+if(_t&&_t.indexOf("u_")===0){var _o=JSON.parse(localStorage.getItem("qlixThemeSpec")||"null");if(_o&&_o.spec){var _st=document.createElement("style");_st.id="qlixCustomTheme";_st.textContent=window.qlixThemeCss(_o.spec);document.head.appendChild(_st);document.documentElement.setAttribute("data-theme","custom");}}
+else if(_t&&_t!=="default")document.documentElement.setAttribute("data-theme",_t);}catch(e){}</script>
 <script>try{if(new URLSearchParams(location.search).has("embed"))document.documentElement.classList.add("qlix-embed");}catch(e){}</script>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -902,6 +966,34 @@ html[data-theme="femboy"] body.dark .mention-link, html[data-theme="femboy"] bod
 html[data-theme="femboy"] .profile-modal .btn-sm:not(.primary):not(.btn-danger):not(.btn-follow){ background:#ffe0ef; color:#4a2545; }
 html[data-theme="femboy"] body.dark .profile-modal .btn-sm:not(.primary):not(.btn-danger):not(.btn-follow){ background:#5a2f70 !important; }
 
+/* ---- Theme library ---- */
+.sw-mini{ display:inline-block; width:38px; height:38px; border-radius:8px; border:1px solid rgba(0,0,0,.2); flex:none; }
+.tl-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin-top:8px; }
+.tl-tile{ display:flex; flex-direction:column; gap:3px; align-items:stretch; }
+.tl-tile .sw{ height:54px; }
+.tl-tile small{ opacity:.7; font-size:11px; }
+.tl-filters{ display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 0; }
+.tl-filters .btn.on{ background:#547538 !important; color:#fff !important; }
+.tl-form{ display:flex; flex-direction:column; gap:4px; }
+.tl-form .set-row{ margin:0; }
+.tl-form h4{ margin:10px 0 2px; font-size:13px; }
+.tl-form input[type="range"]{ width:55%; }
+.tl-prev{ border-radius:12px; overflow:hidden; background:var(--pv-bg); color:var(--t-text); font-family:var(--t-font,'Comfortaa',sans-serif); border:1px solid rgba(0,0,0,.2); margin:6px 0; }
+.tl-p-top{ background:var(--t-top); color:#fff; padding:8px 12px; display:flex; justify-content:space-between; font-weight:700; }
+.tl-p-body{ padding:12px; display:flex; flex-direction:column; gap:8px; }
+.tl-p-hello{ color:var(--on-bg); text-shadow:var(--text-shadow-bg); font-weight:700; text-align:center; }
+.tl-p-tabs{ display:flex; gap:6px; }
+.tl-p-tabs span{ flex:1; text-align:center; padding:5px; font-size:12px; border-radius:var(--btn-radius); background:var(--chip); color:var(--on-bg); }
+.tl-p-tabs span.a{ background:var(--t-accent); color:#fff; font-weight:700; }
+.tl-p-card{ background:var(--panel); color:var(--t-text); border-radius:var(--radius); box-shadow:var(--shadow); border:2px solid var(--card-border); padding:12px; display:flex; flex-direction:column; gap:6px; font-size:13px; }
+.tl-p-card small{ opacity:.65; }
+.tl-p-btn{ display:inline-block; background:var(--btn-bg); border-radius:var(--btn-radius); padding:4px 12px; font-size:12px; }
+.tl-p-prim{ background:#fff; color:var(--t-accent); font-weight:700; }
+.tl-p-msg{ padding:6px 10px; border-radius:var(--radius); max-width:75%; font-size:12px; }
+.tl-p-msg.r{ background:var(--pv-recv); color:#000; align-self:flex-start; }
+.tl-p-msg.s{ background:var(--t-sent); color:#fff; align-self:flex-end; }
+.tl-prev.dark .tl-p-msg.r{ color:#eee; }
+
 /* ---- Installed-app (PWA) polish: keep content clear of the notch and home bar ---- */
 .topbar{ padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
 #offlineBar{ padding-top:calc(6px + env(safe-area-inset-top, 0px)); }
@@ -1325,7 +1417,7 @@ body.dark .eg-body label{ color:#ccc; }
       <h4>Appearance</h4>
       <div class="set-row"><span>Dark mode</span><button class="btn btn-sm" id="themeBtn" style="font-size:14px;">🌙</button></div>
       <h4 style="margin-top:6px;">Theme</h4>
-      <div id="themeList" class="theme-grid"></div>
+      <div class="set-row"><span id="curThemeLabel" style="display:flex; gap:8px; align-items:center;"></span><button class="btn btn-sm" id="openThemeLib">🎨 Open theme library</button></div>
       <h4 style="margin-top:6px;">Custom colors</h4>
       <div id="colorList"></div>
       <button class="btn btn-sm" id="resetColorsBtn" style="background:#eee; align-self:flex-start;">Reset colors</button>
@@ -3182,7 +3274,7 @@ function openNotificationsDrawer() {
       item.className = `notif-item ${(n.type === 'dm' || n.type === 'gchat') ? 'notif-dm' : ''}`;
       
       const who = esc(n.senderName);
-      const titles = { frame_gift: `🎁 The Qlix team gave you the “${esc(n.snippet)}” frame! Find it in Settings > Frame library`, frame_ok: `🖼 Your frame “${esc(n.snippet)}” was approved! Pick it in Settings`, frame_no: `🖼 Your frame wasn't approved: ${esc(n.snippet)}`, newpost: `📝 ${who} posted`, mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
+      const titles = { frame_gift: `🎁 The Qlix team gave you the “${esc(n.snippet)}” frame! Find it in Settings > Frame library`, frame_ok: `🖼 Your frame “${esc(n.snippet)}” was approved! Pick it in Settings`, frame_no: `🖼 Your frame wasn't approved: ${esc(n.snippet)}`, theme_ok: `🎨 Your theme “${esc(n.snippet)}” was approved! Find it in Settings > Theme library`, theme_no: `🎨 Your theme wasn't approved: ${esc(n.snippet)}`, newpost: `📝 ${who} posted`, mention: `${who} mentioned you`, like: `❤️ ${who} liked your post`, reply: `💬 ${who} replied to your post`, creply: `↩️ ${who} replied to your comment`, follow: `👤 ${who} followed you`, repost: `🔁 ${who} reposted your post`, collab: `🤝 ${who} invited you to collab on a post`, collab_ok: `✅ ${who} accepted your collab`, group_request: `👤 ${who} asked to join ${esc(n.snippet)}`, group_add: `📣 ${who} added you to ${esc(n.snippet)}`, group_ok: `✅ You were approved to join ${esc(n.snippet)}`, group_collab: `🤝 ${who} invited you to collab on a group post`, group_collab_ok: `✅ ${who} accepted your group collab`, gchat: `👥 ${who} in a group chat`, gchat_add: `👥 ${who} added you to a group chat` };
       let titleText = titles[n.type] || `${who} mentioned you`;
       if (n.type === "dm") titleText = `💬 New DM from ${esc(n.senderName)}`;
 
@@ -4797,7 +4889,7 @@ function resetUserMeta() {
 }
 
 // Admin panel (every action is also enforced by your Firestore rules, so hiding the button is only cosmetic)
-const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["verified", "Verified"], ["frames", "Frames"], ["mods", "Moderators"]];
+const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["verified", "Verified"], ["frames", "Frames"], ["themes", "Themes"], ["mods", "Moderators"]];
 let admSeq = 0;
 function openMod(tab) {
   if (!isAdmin) return;
@@ -4817,7 +4909,7 @@ async function admShow(tab) {
   body.innerHTML = "<p>Loading…</p>";
   try {
     const out = document.createElement("div");
-    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, verified: admVerified, frames: admFrames, mods: admMods }[tab])(out);
+    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, verified: admVerified, frames: admFrames, themes: admThemes, mods: admMods }[tab])(out);
     if (seq !== admSeq) return; // user clicked another tab meanwhile
     body.innerHTML = ""; body.appendChild(out);
   } catch (e) { if (seq === admSeq) body.innerHTML = "<p>Couldn't load this tab. " + esc(e.message || "") + "</p>"; }
@@ -5079,6 +5171,51 @@ const admFrames = async out => {
     } catch (err) { toast("Couldn't add the frame. " + (err.message || "")); save.disabled = false; }
   };
   await admList(out.querySelector("#frPeople"), "frames", "Nobody has a frame yet.");
+};
+const admThemes = async out => {
+  out.innerHTML = `<h4 style="margin:6px 0;">Waiting for review</h4><div id="thSubs"></div><h4 style="margin:12px 0 6px;">Community themes</h4><div id="thTypes"></div>`;
+  const subsEl = out.querySelector("#thSubs"), types = out.querySelector("#thTypes");
+  try {
+    const sn = await getDocs(collection(db, "themeSubmissions"));
+    if (sn.empty) subsEl.innerHTML = "<p><small>No themes waiting.</small></p>";
+    sn.docs.forEach(d => {
+      const x = d.data(), spec = window.qlixThemeParts(x.spec || {}).norm, row = document.createElement("div"); row.className = "mod-item";
+      row.innerHTML = `<div class="adm-who"><span class="sw-mini" style="background:${esc(specSwatch(spec))}"></span><div><strong>${esc(x.name)}</strong><span class="fr-tag">${x.visibility === "public" ? "🌐 Public" : "🔒 Private"}</span><br><small>by ${esc(x.byName || "")}</small></div></div><div class="mod-actions"></div>`;
+      const acts = row.querySelector(".mod-actions");
+      admBtn(acts, "Approve", "", async () => {
+        try {
+          const vis = x.visibility === "public" ? "public" : "private", name = String(x.name || "Theme").slice(0, 30);
+          await setDoc(doc(collection(db, "themeTypes")), { name, spec, visibility: vis, owner: x.by, creatorName: x.byName || "", timestamp: serverTimestamp() });
+          await deleteDoc(d.ref);
+          notify(x.by, "theme_ok", name);
+          toast("Theme approved"); admShow("themes");
+        } catch (e) { toast("Couldn't approve. " + (e.message || "")); }
+      });
+      admBtn(acts, "Reject", "btn-danger", async () => {
+        const why = prompt(`Why is “${x.name}” being rejected? (sent to ${x.byName || "them"})`, "Doesn't follow the rules");
+        if (why === null) return;
+        try { await deleteDoc(d.ref); notify(x.by, "theme_no", `${x.name}: ${why}`); toast("Theme rejected"); admShow("themes"); }
+        catch (e) { toast("Couldn't reject it."); }
+      });
+      subsEl.appendChild(row);
+    });
+  } catch (e) { subsEl.innerHTML = "<p><small>Couldn't load submissions. Check the Firestore rules.</small></p>"; }
+  await loadCommunityThemes();
+  if (!CTHEMES.size) types.innerHTML = "<p><small>No community themes yet.</small></p>";
+  CTHEMES.forEach((c, id) => {
+    const row = document.createElement("div"); row.className = "mod-item";
+    row.innerHTML = `<div class="adm-who"><span class="sw-mini" style="background:${esc(specSwatch(c.spec))}"></span><div><strong>${esc(c.name)}</strong><span class="fr-tag">${c.vis === "public" ? "🌐 Public" : "🔒 Private"}</span><br><small>by ${esc(c.by || "the Qlix team")}</small></div></div><div class="mod-actions"></div>`;
+    const acts = row.querySelector(".mod-actions");
+    admBtn(acts, c.vis === "public" ? "Make private" : "Make public", "", async () => {
+      const vis = c.vis === "public" ? "private" : "public";
+      try { await updateDoc(doc(db, "themeTypes", id.slice(2)), { visibility: vis }); admShow("themes"); } catch (e) { toast("Couldn't change it."); }
+    });
+    admBtn(acts, "Delete", "btn-danger", async () => {
+      if (!confirm(`Delete the “${c.name}” theme? People using it go back to the default look.`)) return;
+      try { await deleteDoc(doc(db, "themeTypes", id.slice(2))); CTHEMES.delete(id); toast("Theme deleted"); admShow("themes"); } catch (e) { toast("Couldn't delete it."); }
+    });
+    types.appendChild(row);
+  });
 };
 const admMods = async out => {
   out.insertAdjacentHTML("beforeend", "<p><small>To add a moderator, find them in the Users tab and press “Make mod”.</small></p>");
@@ -5358,11 +5495,30 @@ const THEMES = {
   femboy:  { name: "Femboy", swatch: "linear-gradient(135deg,#ffb3d9,#e2b8ff 50%,#a8dcff)",
     colors: { bg: "#ffd3e6", title: "#5a2150", top: "#ec5fa0", sent: "#f0629f", recv: "#ffeaf4", accent: "#d6458f" } }
 };
+// Community themes ("u_" + Firestore id) are data-only specs; themeTypes/{id} holds the approved ones.
+const CTHEMES = new Map(); // id -> { name, vis, owner, by, spec }
 let currentTheme = "default";
 try { let t = localStorage.getItem("qlixTheme"); if (t === "patco") t = "metallic"; if (t && THEMES[t]) currentTheme = t; } catch {}
+try {
+  const t = localStorage.getItem("qlixTheme");
+  if (t && t.startsWith("u_")) {
+    const o = JSON.parse(localStorage.getItem("qlixThemeSpec") || "null");
+    if (o && o.spec) { CTHEMES.set(t, { name: String(o.name || "Theme"), vis: "public", owner: "", by: "", spec: window.qlixThemeParts(o.spec).norm }); currentTheme = t; }
+  }
+} catch {}
 function applyStyleTheme() {
-  if (currentTheme === "default") document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", currentTheme);
+  const c = CTHEMES.get(currentTheme), root = document.documentElement;
+  let st = document.getElementById("qlixCustomTheme");
+  if (c) {
+    if (!st) { st = document.createElement("style"); st.id = "qlixCustomTheme"; document.head.appendChild(st); }
+    st.textContent = window.qlixThemeCss(c.spec);
+    root.setAttribute("data-theme", "custom");
+    try { localStorage.setItem("qlixThemeSpec", JSON.stringify({ name: c.name, spec: c.spec })); } catch {}
+    return;
+  }
+  if (st) st.textContent = "";
+  if (currentTheme === "default") root.removeAttribute("data-theme");
+  else root.setAttribute("data-theme", currentTheme);
 }
 // The theme lives in the user's profile (users/{uid}.theme). localStorage only keeps a copy
 // so the right theme paints instantly on page load, before sign-in finishes.
@@ -5376,6 +5532,7 @@ const THEME_ALIASES = { patco: "metallic" };
 function syncThemeFromProfile(u) {
   let saved = u && u.theme;
   if (saved && THEME_ALIASES[saved]) saved = THEME_ALIASES[saved];
+  if (saved && saved.startsWith("u_")) { syncCommunityTheme(saved); return; }
   if (saved && THEMES[saved]) {
     // profile wins over whatever this device had cached
     if (saved !== currentTheme) { currentTheme = saved; applyStyleTheme(); }
@@ -5386,33 +5543,48 @@ function syncThemeFromProfile(u) {
     saveThemeToProfile(currentTheme);
   }
 }
+async function syncCommunityTheme(id) {
+  try {
+    const sn = await getDoc(doc(db, "themeTypes", id.slice(2)));
+    if (!sn.exists()) {   // the theme was deleted, so fall back to the default look
+      currentTheme = "default"; cacheTheme("default"); applyStyleTheme(); renderThemes(); saveThemeToProfile("default"); return;
+    }
+    const x = sn.data();
+    CTHEMES.set(id, { name: String(x.name || "Theme").slice(0, 30), vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || ""), spec: window.qlixThemeParts(x.spec || {}).norm });
+    currentTheme = id; cacheTheme(id); applyStyleTheme(); renderThemes();
+  } catch (e) { /* offline or no access: keep what this device already has */ }
+}
 function resetThemeOnSignOut() {
   currentTheme = "default";
-  try { localStorage.removeItem("qlixTheme"); } catch {}
+  try { localStorage.removeItem("qlixTheme"); localStorage.removeItem("qlixThemeSpec"); } catch {}
   applyStyleTheme();
 }
+function specSwatch(sp) { return `linear-gradient(180deg,${sp.top} 0 26%,transparent 26%),linear-gradient(135deg,${sp.bg1},${sp.bg2})`; }
+function themeMeta(id) {
+  if (THEMES[id]) return { name: THEMES[id].name, swatch: THEMES[id].swatch };
+  const c = CTHEMES.get(id);
+  return c ? { name: c.name, swatch: specSwatch(c.spec) } : { name: THEMES.default.name, swatch: THEMES.default.swatch };
+}
+function themeColors(id) {
+  if (THEMES[id]) return THEMES[id].colors;
+  const c = CTHEMES.get(id);
+  return c ? { bg: c.spec.bg1, title: "#ffffff", top: c.spec.top, sent: c.spec.sent, recv: c.spec.recv, accent: c.spec.accent } : THEMES.default.colors;
+}
 function renderThemes() {
-  const box = document.getElementById("themeList");
-  box.innerHTML = "";
-  Object.entries(THEMES).forEach(([id, t]) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "theme-tile" + (id === currentTheme ? " active" : "");
-    b.setAttribute("aria-pressed", id === currentTheme ? "true" : "false");
-    b.innerHTML = `<div class="sw" style="background:${t.swatch}"></div>${esc(t.name)}`;
-    b.onclick = () => {
-      if (id === currentTheme) return;
-      currentTheme = id;
-      cacheTheme(id);
-      saveThemeToProfile(id);
-      // custom colours were picked against the old theme, so start clean
-      const hadCustom = Object.keys(customColors).length > 0;
-      customColors = {}; saveColors(); applyColors();
-      applyStyleTheme(); renderThemes(); renderColors();
-      toast(`Theme: ${t.name}` + (hadCustom ? " (custom colors reset)" : ""));
-    };
-    box.appendChild(b);
-  });
+  const box = document.getElementById("curThemeLabel"), m = themeMeta(currentTheme);
+  box.innerHTML = `<span class="sw-mini" style="background:${esc(m.swatch)}"></span><span><small style="opacity:.7;">Current theme</small><br><b>${esc(m.name)}</b></span>`;
+  if (document.getElementById("themeLibModal").classList.contains("open") && tlTab === "browse") renderThemeBrowse();
+}
+function pickTheme(id) {
+  if (id === currentTheme) return;
+  currentTheme = id;
+  cacheTheme(id);
+  saveThemeToProfile(id);
+  // custom colours were picked against the old theme, so start clean
+  const hadCustom = Object.keys(customColors).length > 0;
+  customColors = {}; saveColors(); applyColors();
+  applyStyleTheme(); renderThemes(); renderColors();
+  toast(`Theme: ${themeMeta(id).name}` + (hadCustom ? " (custom colors reset)" : ""));
 }
 applyStyleTheme();
 let customColors = {};
@@ -5433,13 +5605,127 @@ function renderColors() {
   COLOR_DEFS.forEach(([k, label, def]) => {
     const row = document.createElement("label");
     row.className = "set-row";
-    row.innerHTML = `<span>${label}</span><input type="color" value="${customColors[k] || THEMES[currentTheme].colors[k] || def}" aria-label="${label} color">`;
+    row.innerHTML = `<span>${label}</span><input type="color" value="${customColors[k] || themeColors(currentTheme)[k] || def}" aria-label="${label} color">`;
     row.querySelector("input").oninput = e => { customColors[k] = e.target.value; saveColors(); applyColors(); };
     box.appendChild(row);
   });
 }
 document.getElementById("resetColorsBtn").onclick = () => { customColors = {}; saveColors(); applyColors(); renderColors(); toast("Colors reset"); };
 applyColors();
+
+// ---- Theme library: official themes live in code; community themes are approved specs in themeTypes.
+// Same flow as frames: send for review -> moderators approve -> public ones show up in Browse for everyone.
+let tlTab = "browse", tlFilter = "all", tlLoadErr = false, tlInited = false, tlDark = false;
+async function loadCommunityThemes() {
+  try {
+    const sn = await getDocs(collection(db, "themeTypes"));
+    const keep = CTHEMES.get(currentTheme);
+    CTHEMES.clear();
+    sn.docs.forEach(d => { const x = d.data(); CTHEMES.set("u_" + d.id, { name: String(x.name || "Theme").slice(0, 30), vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || ""), spec: window.qlixThemeParts(x.spec || {}).norm }); });
+    if (keep && !CTHEMES.has(currentTheme) && currentTheme.startsWith("u_")) CTHEMES.set(currentTheme, keep);
+    tlLoadErr = false;
+  } catch (e) { tlLoadErr = true; }
+}
+function openThemeLibrary(tab) {
+  if (!currentUser) return;
+  tlTab = tab || tlTab;
+  document.querySelectorAll("[data-tltab]").forEach(b => { const on = b.dataset.tltab === tlTab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+  document.getElementById("tlBrowse").hidden = tlTab !== "browse";
+  document.getElementById("tlCreate").hidden = tlTab !== "create";
+  document.getElementById("themeLibModal").classList.add("open");
+  if (tlTab === "browse") { renderThemeBrowse(); loadCommunityThemes().then(renderThemeBrowse); }
+  else { initThemeCreate(); renderMyThemeSubs(); }
+}
+function renderThemeBrowse() {
+  const list = document.getElementById("tlList"), uid = currentUser ? currentUser.uid : "";
+  document.querySelectorAll("[data-tlf]").forEach(b => b.classList.toggle("on", b.dataset.tlf === tlFilter));
+  const q = document.getElementById("tlSearch").value.trim().toLowerCase();
+  const rows = Object.entries(THEMES).map(([id, t]) => ({ id, name: t.name, swatch: t.swatch, kind: "official", rank: 0 }));
+  CTHEMES.forEach((c, id) => {
+    if (c.vis === "public" || c.owner === uid || id === currentTheme) rows.push({ id, name: c.name, swatch: specSwatch(c.spec), kind: c.owner === uid ? "mine" : "community", rank: c.owner === uid ? 1 : 2, by: c.by, vis: c.vis });
+  });
+  const shown = rows.filter(r => (tlFilter === "all" || r.kind === tlFilter || (tlFilter === "community" && r.kind === "mine")) && (!q || (r.name + " " + (r.by || "")).toLowerCase().includes(q)))
+    .sort((a, b) => (b.id === currentTheme) - (a.id === currentTheme) || a.rank - b.rank || a.name.localeCompare(b.name));
+  list.innerHTML = shown.map(r => `<button type="button" class="theme-tile tl-tile${r.id === currentTheme ? " active" : ""}" data-id="${esc(r.id)}" aria-pressed="${r.id === currentTheme}">
+      <div class="sw" style="background:${esc(r.swatch)}"></div>
+      <span><b>${esc(r.name)}</b>${r.vis ? `<span class="fr-tag">${r.vis === "public" ? "🌐" : "🔒"}</span>` : ""}</span>
+      <small>${r.kind === "official" ? "Official" : r.by ? "by " + esc(r.by) : "Community"}</small>
+      <small>${r.id === currentTheme ? "✓ In use" : "Use"}</small></button>`).join("")
+    + (!shown.length ? "<p><small>No themes match.</small></p>" : "")
+    + (tlLoadErr && tlFilter !== "official" ? "<p><small>Couldn't load community themes right now.</small></p>" : "");
+  list.querySelectorAll("[data-id]").forEach(b => b.onclick = () => pickTheme(b.dataset.id));
+}
+document.getElementById("openThemeLib").onclick = () => openThemeLibrary("browse");
+document.querySelectorAll("[data-tltab]").forEach(b => b.onclick = () => openThemeLibrary(b.dataset.tltab));
+document.querySelectorAll("[data-tlf]").forEach(b => b.onclick = () => { tlFilter = b.dataset.tlf; renderThemeBrowse(); });
+document.getElementById("tlSearch").oninput = () => renderThemeBrowse();
+
+const TL_IDS = { bg1: "tlBg1", bg2: "tlBg2", angle: "tlAngle", top: "tlTop", accent: "tlAccent", sent: "tlSent", recv: "tlRecv", panel: "tlPanel", glass: "tlGlass", radius: "tlRadius", shape: "tlShape", cards: "tlCards", font: "tlFont" };
+function readThemeSpec() {
+  const s = {}; Object.entries(TL_IDS).forEach(([k, id]) => { s[k] = document.getElementById(id).value; });
+  if (!document.getElementById("tlDAuto").checked) { s.dbg1 = document.getElementById("tlDBg1").value; s.dbg2 = document.getElementById("tlDBg2").value; }
+  return s;
+}
+function fillThemeForm(sp) {
+  Object.entries(TL_IDS).forEach(([k, id]) => { if (sp[k] !== undefined) document.getElementById(id).value = sp[k]; });
+  paintThemePreview();
+}
+function paintThemePreview() {
+  const p = window.qlixThemeParts(readThemeSpec()), el = document.getElementById("tlPrev");
+  el.classList.toggle("dark", tlDark);
+  el.removeAttribute("style");
+  Object.entries(tlDark ? { ...p.light, ...p.dark } : p.light).forEach(([k, v]) => el.style.setProperty(k, v));
+  el.style.setProperty("--pv-bg", tlDark ? p.light["--t-bg-dark"] : p.light["--t-bg"]);
+  el.style.setProperty("--pv-recv", tlDark ? p.light["--t-recv-dark"] : p.light["--t-recv"]);
+  if (document.getElementById("tlDAuto").checked) { document.getElementById("tlDBg1").value = p.norm.dbg1; document.getElementById("tlDBg2").value = p.norm.dbg2; }
+  document.getElementById("tlPrevDark").textContent = tlDark ? "☀️ Preview light mode" : "🌙 Preview dark mode";
+}
+function initThemeCreate() {
+  if (tlInited) return paintThemePreview();
+  tlInited = true;
+  const start = document.getElementById("tlStart");
+  Object.entries(THEMES).forEach(([id, t]) => start.insertAdjacentHTML("beforeend", `<option value="${esc(id)}">${esc(t.name)}</option>`));
+  const c = themeColors(currentTheme);
+  fillThemeForm({ bg1: c.bg, bg2: c.bg, angle: 160, top: c.top, accent: c.accent, sent: c.sent, recv: c.recv, panel: "#ffffff", glass: 75, radius: 16, shape: "round", cards: "shadow", font: "default" });
+  const form = document.getElementById("tlForm");
+  form.addEventListener("input", paintThemePreview);
+  form.addEventListener("change", paintThemePreview);
+  start.onchange = () => {
+    if (!start.value) return;
+    const t = themeColors(start.value);
+    fillThemeForm({ bg1: t.bg, bg2: t.bg, top: t.top, accent: t.accent, sent: t.sent, recv: t.recv });
+    start.value = "";
+  };
+  document.getElementById("tlDAuto").onchange = e => { document.getElementById("tlDarkRow").hidden = e.target.checked; paintThemePreview(); };
+  document.getElementById("tlPrevDark").onclick = () => { tlDark = !tlDark; paintThemePreview(); };
+  document.getElementById("tlSend").onclick = async e => {
+    const btn = e.currentTarget, name = document.getElementById("tlName").value.trim();
+    if (!name) return toast("Give your theme a name.");
+    btn.disabled = true;
+    try {
+      await addDoc(collection(db, "themeSubmissions"), { name, spec: window.qlixThemeParts(readThemeSpec()).norm,
+        visibility: document.querySelector('input[name="tlVis"]:checked').value,
+        by: currentUser.uid, byName: currentUser.displayName || "Someone", timestamp: serverTimestamp() });
+      document.getElementById("tlName").value = "";
+      toast("Sent! The moderation team will review it."); renderMyThemeSubs();
+    } catch (err) { toast("Couldn't send it. " + (err.message || "")); }
+    btn.disabled = false;
+  };
+}
+async function renderMyThemeSubs() {
+  const box = document.getElementById("tlSubs"); if (!currentUser) return;
+  try {
+    const sn = await getDocs(query(collection(db, "themeSubmissions"), where("by", "==", currentUser.uid)));
+    box.innerHTML = sn.empty ? "" : `<h4 style="margin:12px 0 0;">Waiting for review</h4>`;
+    sn.docs.forEach(d => {
+      const x = d.data(), sp = window.qlixThemeParts(x.spec || {}).norm, row = document.createElement("div"); row.className = "fr-sub";
+      row.innerHTML = `<span class="sw-mini" style="background:${esc(specSwatch(sp))}"></span>
+        <span class="fr-sub-txt">${esc(x.name)}<span class="fr-tag">${x.visibility === "public" ? "🌐 Public" : "🔒 Private"}</span><small>⏳ Pending review</small></span><button class="btn btn-sm">Withdraw</button>`;
+      row.querySelector("button").onclick = async () => { try { await deleteDoc(d.ref); toast("Submission withdrawn"); renderMyThemeSubs(); } catch (e) { toast("Couldn't withdraw it."); } };
+      box.appendChild(row);
+    });
+  } catch (e) { box.innerHTML = ""; }
+}
 
 // ---- Frames: public ones anyone can wear, private ones for their owner (or given by moderators).
 // Old frames have no visibility, so they count as private (moderation/dev team only).
@@ -6736,6 +7022,73 @@ function openWrappedShareDialog(w) {
 </script>
 
 <script type="module" src="account-switcher.js"></script>
+<div class="modal-overlay" id="themeLibModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
+  <div class="modal-body" style="text-align:left; padding-top:28px;">
+    <h3 style="margin:0;">🎨 Theme library</h3>
+    <div class="adm-tabs" role="tablist"><button class="btn btn-sm" role="tab" data-tltab="browse">Browse</button><button class="btn btn-sm" role="tab" data-tltab="create">Create</button></div>
+    <div id="tlBrowse">
+      <div class="fl-filter"><input type="search" id="tlSearch" placeholder="Search themes" aria-label="Search themes"></div>
+      <div class="tl-filters" id="tlFilters"><button class="btn btn-sm" data-tlf="all">All</button><button class="btn btn-sm" data-tlf="official">Official</button><button class="btn btn-sm" data-tlf="community">Community</button><button class="btn btn-sm" data-tlf="mine">Mine</button></div>
+      <div id="tlList" class="tl-grid"></div>
+    </div>
+    <div id="tlCreate" hidden>
+      <div class="fl-spec">
+        <strong>Make your own theme</strong>
+        <ul style="margin:0; padding-left:18px;">
+          <li>Pick colors and a style below. The preview updates as you go.</li>
+          <li>Colors are nudged automatically so text stays readable (a very light top bar gets darkened, for example).</li>
+          <li>Themes can't contain images or custom code, just colors and style choices.</li>
+          <li>It has to follow the Qlix rules: nothing hateful, sexual or violent in the name. The moderation team checks every theme first.</li>
+        </ul>
+      </div>
+      <div class="tl-form" id="tlForm">
+        <label class="set-row"><span>Start from</span><select id="tlStart"><option value="">Pick a theme…</option></select></label>
+        <h4>Preview</h4>
+        <div id="tlPrev" class="tl-prev">
+          <div class="tl-p-top"><span>Qlix</span><span>♡</span></div>
+          <div class="tl-p-body">
+            <div class="tl-p-hello">Welcome back!</div>
+            <div class="tl-p-tabs"><span class="a">Everyone</span><span>Following</span></div>
+            <div class="tl-p-card"><b>Display Name</b><small>@handle · just now</small><span>This is what a post looks like in your theme.</span>
+              <span><span class="tl-p-btn">♥ Like</span> <span class="tl-p-btn tl-p-prim">Follow</span></span>
+              <div class="tl-p-msg r">Their message</div><div class="tl-p-msg s">My message</div></div>
+          </div>
+        </div>
+        <button class="btn btn-sm" id="tlPrevDark" type="button" style="align-self:flex-start;">🌙 Preview dark mode</button>
+        <h4>Page</h4>
+        <label class="set-row"><span>Background color 1</span><input type="color" id="tlBg1"></label>
+        <label class="set-row"><span>Background color 2 (same = solid)</span><input type="color" id="tlBg2"></label>
+        <label class="set-row"><span>Gradient angle</span><input type="range" id="tlAngle" min="0" max="360" step="15"></label>
+        <label class="set-row"><span>Top bar</span><input type="color" id="tlTop"></label>
+        <label class="set-row"><span>Cards</span><input type="color" id="tlPanel"></label>
+        <label class="set-row"><span>Card see-through</span><input type="range" id="tlGlass" min="40" max="100" step="5"></label>
+        <h4>Buttons &amp; messages</h4>
+        <label class="set-row"><span>Accent (buttons, links)</span><input type="color" id="tlAccent"></label>
+        <label class="set-row"><span>My messages</span><input type="color" id="tlSent"></label>
+        <label class="set-row"><span>Their messages</span><input type="color" id="tlRecv"></label>
+        <h4>Style</h4>
+        <label class="set-row"><span>Corner roundness</span><input type="range" id="tlRadius" min="0" max="32" step="2"></label>
+        <label class="set-row"><span>Buttons</span><select id="tlShape"><option value="pill">Pill</option><option value="round">Rounded</option><option value="square">Square</option></select></label>
+        <label class="set-row"><span>Cards</span><select id="tlCards"><option value="shadow">Soft shadow</option><option value="flat">Flat</option><option value="outline">Outlined</option></select></label>
+        <label class="set-row"><span>Font</span><select id="tlFont"><option value="default">Default</option><option value="rounded">Rounded</option><option value="sans">Clean sans</option><option value="serif">Serif</option><option value="mono">Monospace</option><option value="hand">Handwritten</option></select></label>
+        <h4>Dark mode</h4>
+        <label class="set-row"><span>Make dark mode from my colors</span><input type="checkbox" id="tlDAuto" checked></label>
+        <div id="tlDarkRow" hidden>
+          <label class="set-row"><span>Dark background 1</span><input type="color" id="tlDBg1"></label>
+          <label class="set-row"><span>Dark background 2</span><input type="color" id="tlDBg2"></label>
+        </div>
+        <h4>Share</h4>
+        <label style="font-size:13px;">Theme name</label>
+        <input type="text" id="tlName" maxlength="30" placeholder="e.g. Cotton Candy">
+        <fieldset class="fl-vis"><legend>Who can use it</legend>
+          <label><input type="radio" name="tlVis" value="public" checked> 🌐 <b>Public</b>: anyone can find it in Browse and use it</label>
+          <label><input type="radio" name="tlVis" value="private"> 🔒 <b>Private</b>: only you can use it</label>
+        </fieldset>
+        <button class="btn btn-sm primary" id="tlSend" type="button">Send for review</button>
+      </div>
+      <div id="tlSubs"></div>
+    </div>
+  </div></div></div>
 <div class="modal-overlay" id="frameLibModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:28px;">
     <h3 style="margin:0;">🖼 Frame library</h3>
