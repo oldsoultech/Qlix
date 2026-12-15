@@ -35,6 +35,8 @@ window.qlixThemeParts=function(s){
   n.font=pick(s.font,["default","rounded","sans","serif","mono","hand"],"default");
   n.dbg1=darkTo(col(s.dbg1,mix(n.bg1,"#0c0c12",.82)),110);
   n.dbg2=darkTo(col(s.dbg2,mix(n.bg2,"#0c0c12",.82)),110);
+  n.img=(typeof s.img==="string"&&s.img.length<=400000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s.img))?s.img:"";
+  n.imgDim=num(s.imgDim,0,70,0);
   var fonts={rounded:"'Nunito','Quicksand','Trebuchet MS',sans-serif",sans:"system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",serif:"Georgia,'Times New Roman',serif",mono:"ui-monospace,'SF Mono',Menlo,Consolas,monospace",hand:"'Comic Sans MS','Chalkboard SE',cursive"};
   var g=function(a,b){return a===b?a:"linear-gradient("+n.angle+"deg,"+a+","+b+")"};
   var pageLight=lum(mix(n.bg1,n.bg2,.5))>150, panelLight=lum(n.panel)>140, ink=pageLight?"#1d1d26":"#ffffff", shadow=n.cards==="shadow";
@@ -49,6 +51,7 @@ window.qlixThemeParts=function(s){
     "--card-border":n.cards==="outline"?rgba(ink,.55):"transparent"
   };
   if(n.font!=="default")light["--t-font"]=fonts[n.font];
+  if(n.img)light["--t-img"]='url("'+n.img+'")';
   var dark={"--t-text":"#f4f4f8","--panel":rgba(mix(n.dbg1,"#000000",.4),n.glass/100),"--shadow":shadow?"0 8px 24px rgba(0,0,0,.5)":"none",
     "--on-bg":"#ffffff","--on-bg-soft":"rgba(255,255,255,.88)","--chip":"rgba(255,255,255,.14)","--text-shadow-bg":"0 1px 3px rgba(0,0,0,.5)",
     "--btn-bg":"rgba(255,255,255,.14)","--card-border":n.cards==="outline"?"rgba(255,255,255,.4)":"transparent"};
@@ -62,6 +65,12 @@ window.qlixThemeParts=function(s){
   rules.push(R(".mention-link,.tag-link,.auto-link","color:"+n.accent));
   rules.push(R(".mention-link,.tag-link,.auto-link","color:"+lightTo(n.accent,170),true));
   if(!panelLight)rules.push(R(".user-handle-sub,.post-timestamp,.counter","color:rgba(255,255,255,.7)"));
+  if(n.img){
+    var dm=n.imgDim/100,dd=Math.min(.85,dm+.3);
+    var lay=function(a){return"linear-gradient(rgba(0,0,0,"+a+"),rgba(0,0,0,"+a+")),var(--t-img) center/cover no-repeat fixed,"};
+    rules.push('html[data-theme="custom"] body{background:'+lay(dm)+'var(--c-bg,var(--t-bg)) fixed}');
+    rules.push('html[data-theme="custom"] body.dark{background:'+lay(dd)+'var(--c-bg,var(--t-bg-dark)) fixed}');
+  }
   return{light:light,dark:dark,rules:rules,norm:n};
 };
 window.qlixThemeCss=function(s){
@@ -993,6 +1002,20 @@ html[data-theme="femboy"] body.dark .profile-modal .btn-sm:not(.primary):not(.bt
 .tl-p-msg.r{ background:var(--pv-recv); color:#000; align-self:flex-start; }
 .tl-p-msg.s{ background:var(--t-sent); color:#fff; align-self:flex-end; }
 .tl-prev.dark .tl-p-msg.r{ color:#eee; }
+.tl-desc{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; white-space:normal; }
+.tl-hero{ height:110px; border-radius:12px; border:1px solid rgba(0,0,0,.2); margin:8px 0; }
+.tl-dname{ margin:4px 0 0; font-size:16px; }
+.tl-dtext{ white-space:pre-wrap; font-size:13px; margin:6px 0; overflow-wrap:anywhere; }
+.tl-note{ background:rgba(255,200,0,.18); border:1px solid rgba(200,150,0,.5); border-radius:10px; padding:8px 10px; display:flex; flex-direction:column; gap:2px; font-size:13px; margin:8px 0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.tl-thumb{ width:84px; height:52px; object-fit:cover; border-radius:6px; border:1px solid rgba(0,0,0,.2); }
+.tl-form textarea, .td-area{ width:100%; box-sizing:border-box; font-family:inherit; font-size:13px; resize:vertical; }
+.adm-click{ cursor:pointer; } .adm-click:hover strong{ text-decoration:underline; }
+.td-img{ max-width:100%; max-height:220px; border-radius:10px; border:1px solid rgba(0,0,0,.2); display:block; margin:4px 0; }
+.adm-kv{ display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-size:12px; overflow-wrap:anywhere; }
+.adm-kv > :nth-child(odd){ opacity:.65; }
+.adm-chip{ display:inline-block; width:14px; height:14px; border-radius:4px; border:1px solid rgba(0,0,0,.3); vertical-align:-2px; margin-right:4px; }
+.td-sec h4{ margin:14px 0 4px; font-size:13px; }
+.mod-item .tl-desc{ font-size:12px; opacity:.85; }
 
 /* ---- Installed-app (PWA) polish: keep content clear of the notch and home bar ---- */
 .topbar{ padding-top:calc(10px + env(safe-area-inset-top, 0px)); }
@@ -5172,6 +5195,20 @@ const admFrames = async out => {
   };
   await admList(out.querySelector("#frPeople"), "frames", "Nobody has a frame yet.");
 };
+const admThemeTags = vis => `<span class="fr-tag">${vis === "public" ? "🌐 Public" : "🔒 Private"}</span>`;
+async function admApproveTheme(ref, x, over) {
+  const spec = window.qlixThemeParts(x.spec || {}).norm, vis = x.visibility === "public" ? "public" : "private", name = String(x.name || "Theme").slice(0, 30);
+  const owner = over ? over.by : x.by, creatorName = over ? over.byName : (x.byName || "");
+  await setDoc(doc(collection(db, "themeTypes")), { name, spec, visibility: vis, owner, creatorName, desc: String(x.desc || "").slice(0, 200), modNote: String((over && over.note) || "").trim().slice(0, 300), timestamp: serverTimestamp() });
+  await deleteDoc(ref);
+  notify(x.by, "theme_ok", name);
+}
+async function admRejectTheme(ref, x) {
+  const why = prompt(`Why is “${x.name}” being rejected? (sent to ${x.byName || "them"})`, "Doesn't follow the rules");
+  if (why === null) return false;
+  await deleteDoc(ref); notify(x.by, "theme_no", `${x.name}: ${why}`);
+  return true;
+}
 const admThemes = async out => {
   out.innerHTML = `<h4 style="margin:6px 0;">Waiting for review</h4><div id="thSubs"></div><h4 style="margin:12px 0 6px;">Community themes</h4><div id="thTypes"></div>`;
   const subsEl = out.querySelector("#thSubs"), types = out.querySelector("#thTypes");
@@ -5180,22 +5217,16 @@ const admThemes = async out => {
     if (sn.empty) subsEl.innerHTML = "<p><small>No themes waiting.</small></p>";
     sn.docs.forEach(d => {
       const x = d.data(), spec = window.qlixThemeParts(x.spec || {}).norm, row = document.createElement("div"); row.className = "mod-item";
-      row.innerHTML = `<div class="adm-who"><span class="sw-mini" style="background:${esc(specSwatch(spec))}"></span><div><strong>${esc(x.name)}</strong><span class="fr-tag">${x.visibility === "public" ? "🌐 Public" : "🔒 Private"}</span><br><small>by ${esc(x.byName || "")}</small></div></div><div class="mod-actions"></div>`;
+      row.innerHTML = `<div class="adm-who adm-click" title="Open details"><span class="sw-mini" style="background:${esc(specSwatch(spec))}"></span><div><strong>${esc(x.name)}</strong>${admThemeTags(x.visibility)}<br><small>by ${esc(x.byName || "")}</small></div></div>${x.desc ? `<div class="tl-desc">${esc(x.desc)}</div>` : ""}<div class="mod-actions"></div>`;
+      const open = () => admThemeDetail({ kind: "sub", ref: d.ref, x });
+      row.querySelector(".adm-who").onclick = open;
       const acts = row.querySelector(".mod-actions");
+      admBtn(acts, "Details", "", async () => open());
       admBtn(acts, "Approve", "", async () => {
-        try {
-          const vis = x.visibility === "public" ? "public" : "private", name = String(x.name || "Theme").slice(0, 30);
-          await setDoc(doc(collection(db, "themeTypes")), { name, spec, visibility: vis, owner: x.by, creatorName: x.byName || "", timestamp: serverTimestamp() });
-          await deleteDoc(d.ref);
-          notify(x.by, "theme_ok", name);
-          toast("Theme approved"); admShow("themes");
-        } catch (e) { toast("Couldn't approve. " + (e.message || "")); }
+        try { await admApproveTheme(d.ref, x, null); toast("Theme approved"); admShow("themes"); } catch (e) { toast("Couldn't approve. " + (e.message || "")); }
       });
       admBtn(acts, "Reject", "btn-danger", async () => {
-        const why = prompt(`Why is “${x.name}” being rejected? (sent to ${x.byName || "them"})`, "Doesn't follow the rules");
-        if (why === null) return;
-        try { await deleteDoc(d.ref); notify(x.by, "theme_no", `${x.name}: ${why}`); toast("Theme rejected"); admShow("themes"); }
-        catch (e) { toast("Couldn't reject it."); }
+        try { if (await admRejectTheme(d.ref, x)) { toast("Theme rejected"); admShow("themes"); } } catch (e) { toast("Couldn't reject it."); }
       });
       subsEl.appendChild(row);
     });
@@ -5204,8 +5235,10 @@ const admThemes = async out => {
   if (!CTHEMES.size) types.innerHTML = "<p><small>No community themes yet.</small></p>";
   CTHEMES.forEach((c, id) => {
     const row = document.createElement("div"); row.className = "mod-item";
-    row.innerHTML = `<div class="adm-who"><span class="sw-mini" style="background:${esc(specSwatch(c.spec))}"></span><div><strong>${esc(c.name)}</strong><span class="fr-tag">${c.vis === "public" ? "🌐 Public" : "🔒 Private"}</span><br><small>by ${esc(c.by || "the Qlix team")}</small></div></div><div class="mod-actions"></div>`;
+    row.innerHTML = `<div class="adm-who adm-click" title="Open details"><span class="sw-mini" style="background:${esc(specSwatch(c.spec))}"></span><div><strong>${esc(c.name)}</strong>${admThemeTags(c.vis)}${c.note ? `<span class="fr-tag" title="Has a public mod note">📌</span>` : ""}<br><small>by ${esc(c.by || "the Qlix team")}</small></div></div>${c.desc ? `<div class="tl-desc">${esc(c.desc)}</div>` : ""}<div class="mod-actions"></div>`;
+    row.querySelector(".adm-who").onclick = () => admThemeDetail({ kind: "type", id: id.slice(2) });
     const acts = row.querySelector(".mod-actions");
+    admBtn(acts, "Details", "", async () => admThemeDetail({ kind: "type", id: id.slice(2) }));
     admBtn(acts, c.vis === "public" ? "Make private" : "Make public", "", async () => {
       const vis = c.vis === "public" ? "private" : "public";
       try { await updateDoc(doc(db, "themeTypes", id.slice(2)), { visibility: vis }); admShow("themes"); } catch (e) { toast("Couldn't change it."); }
@@ -5217,6 +5250,116 @@ const admThemes = async out => {
     types.appendChild(row);
   });
 };
+// Full detail page for one theme (a waiting submission or an approved community theme)
+async function admThemeDetail(src) {
+  const body = document.getElementById("modBody"), seq = ++admSeq, isType = src.kind === "type";
+  let x = src.x, ref = src.ref;
+  if (isType) {
+    try {
+      const sn = await getDoc(doc(db, "themeTypes", src.id));
+      if (!sn.exists()) { toast("That theme no longer exists."); return admShow("themes"); }
+      x = sn.data(); ref = sn.ref;
+    } catch (e) { toast("Couldn't open that theme."); return; }
+    if (seq !== admSeq) return;
+  }
+  const spec = window.qlixThemeParts(x.spec || {}).norm, vis = x.visibility === "public" ? "public" : "private";
+  const st = { owner: (isType ? x.owner : x.by) || "", name: (isType ? x.creatorName : x.byName) || "" };
+  const when = x.timestamp && x.timestamp.toDate ? x.timestamp.toDate().toLocaleString() : "unknown";
+  const chip = h => `<span class="adm-chip" style="background:${esc(h)}"></span>${esc(h)}`;
+  const kv = [
+    ["Status", isType ? "Approved, live" : "Waiting for review"], ["Visibility", vis === "public" ? "🌐 Public" : "🔒 Private"],
+    [isType ? "Created" : "Submitted", esc(when)], ["Theme ID", isType ? "u_" + esc(src.id) : esc(ref.id)],
+    ["Background 1", chip(spec.bg1)], ["Background 2", chip(spec.bg2)], ["Gradient angle", spec.angle + "°"],
+    ["Top bar", chip(spec.top)], ["Cards", chip(spec.panel)], ["Card see-through", spec.glass + "%"],
+    ["Accent", chip(spec.accent)], ["My messages", chip(spec.sent)], ["Their messages", chip(spec.recv)],
+    ["Dark background 1", chip(spec.dbg1)], ["Dark background 2", chip(spec.dbg2)],
+    ["Corner roundness", spec.radius + "px"], ["Buttons", esc(spec.shape)], ["Cards style", esc(spec.cards)], ["Font", esc(spec.font)],
+    ["Background picture", spec.img ? `Yes (about ${Math.round(spec.img.length * 0.75 / 1024)} KB), darkened ${spec.imgDim}%` : "None"]
+  ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
+  body.innerHTML = `<button class="btn btn-sm" id="tdBack" type="button">← All themes</button>
+    <h3 style="margin:10px 0 2px;">${esc(x.name)} ${admThemeTags(vis)}</h3>
+    <small style="opacity:.7;">${isType ? "Live community theme" : "Waiting for review"}</small>
+    <div id="tdPrev" class="tl-prev"></div>
+    <button class="btn btn-sm" id="tdDark" type="button">🌙 Preview dark mode</button>
+    <div class="td-sec">
+      ${spec.img ? `<h4>Background picture</h4><img class="td-img" src="${esc(spec.img)}" alt="Background picture of this theme">` : ""}
+      <h4>Description</h4><p class="tl-dtext">${x.desc ? esc(x.desc) : "<em>No description.</em>"}</p>
+      <h4>Author</h4><div id="tdAuthor"></div>
+      <h4>Public mod note <small style="font-weight:normal;opacity:.7;">(everyone sees this on the theme's page)</small></h4>
+      <textarea id="tdNote" class="td-area" maxlength="300" rows="3" placeholder="e.g. Picture swapped for a safer one, or heads up: text is hard to read in dark mode."></textarea>
+      <div class="mod-actions" id="tdNoteActs" style="margin-top:6px;"></div>
+      <h4>All the details</h4><div class="adm-kv">${kv}</div>
+      <h4>Actions</h4><div class="mod-actions" id="tdActs"></div>
+    </div>`;
+  const prev = body.querySelector("#tdPrev"); prev.innerHTML = TL_PREV_HTML;
+  let dark = false; paintSpecPreview(prev, spec, dark);
+  body.querySelector("#tdDark").onclick = e => { dark = !dark; paintSpecPreview(prev, spec, dark); e.currentTarget.textContent = dark ? "☀️ Preview light mode" : "🌙 Preview dark mode"; };
+  body.querySelector("#tdBack").onclick = () => admShow("themes");
+  const note = body.querySelector("#tdNote"); note.value = String(x.modNote || "");
+
+  // author
+  const authEl = body.querySelector("#tdAuthor");
+  const paintAuthor = () => {
+    authEl.innerHTML = `<div class="adm-who"><div><strong>${esc(st.name || "The Qlix team")}</strong><small>${st.owner ? esc(st.owner) : "Not tied to an account"}</small></div></div><div class="mod-actions" style="margin-top:6px;"></div><div id="tdPick" hidden><div class="adm-search"><input type="text" id="tdAQ" placeholder="Search by handle, or paste a user ID…" autocomplete="off" autocapitalize="none"><button class="btn btn-sm" id="tdAGo" type="button">Search</button></div><div id="tdARes"></div></div>`;
+    const acts = authEl.querySelector(".mod-actions"), pick = authEl.querySelector("#tdPick");
+    if (st.owner) admBtn(acts, "View profile", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(st.owner); });
+    admBtn(acts, "Change author…", "", async () => { pick.hidden = !pick.hidden; if (!pick.hidden) authEl.querySelector("#tdAQ").focus(); });
+    if (st.owner) admBtn(acts, "Credit the Qlix team", "", async () => setAuthor("", "", "the Qlix team"));
+    const res = authEl.querySelector("#tdARes"), input = authEl.querySelector("#tdAQ");
+    const run = async () => {
+      const q = input.value.trim().replace(/^@/, "");
+      res.innerHTML = "<p>Searching…</p>";
+      try {
+        let docs = [];
+        if (q.length >= 20) { const one = await getDoc(doc(db, "users", q)); if (one.exists()) docs = [one]; }
+        if (!docs.length) {
+          const h = q.toLowerCase();
+          docs = (await getDocs(h ? query(collection(db, "users"), where("handle", ">=", h), where("handle", "<=", h + "\uf8ff"), limit(8)) : query(collection(db, "users"), limit(8)))).docs;
+        }
+        res.innerHTML = docs.length ? "" : "<p>No users found.</p>";
+        docs.forEach(d => {
+          const u = d.data(), nm = u.displayName || u.handle || "Someone", r = document.createElement("div"); r.className = "mod-item";
+          r.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(avatarSrc(u.photoURL, nm))}" alt=""></span><div><strong>${esc(nm)}</strong><small>${u.handle ? "@" + esc(u.handle) : esc(d.id)}</small></div></div><div class="mod-actions"></div>`;
+          admBtn(r.querySelector(".mod-actions"), "Make author", "primary", async () => setAuthor(d.id, nm, nm));
+          res.appendChild(r);
+        });
+      } catch (e) { res.innerHTML = "<p>Search failed. " + esc(e.message || "") + "</p>"; }
+    };
+    authEl.querySelector("#tdAGo").onclick = run;
+    input.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+  };
+  const setAuthor = async (uid, creatorName, label) => {
+    if (!confirm(`Credit ${label} as the author of “${x.name}”?` + (vis === "private" && isType ? " It's private, so the previous author won't be able to pick it any more." : ""))) return;
+    if (isType) await updateDoc(ref, { owner: uid, creatorName });
+    st.owner = uid; st.name = creatorName; paintAuthor();
+    toast(isType ? "Author changed" : "Author set. It applies when you approve the theme.");
+  };
+  paintAuthor();
+
+  // note + actions
+  const na = body.querySelector("#tdNoteActs"), acts = body.querySelector("#tdActs");
+  if (isType) {
+    admBtn(na, "Save note", "primary", async () => {
+      try { await updateDoc(ref, { modNote: note.value.trim().slice(0, 300) }); toast(note.value.trim() ? "Note saved. Everyone can see it now." : "Note removed"); }
+      catch (e) { toast("Couldn't save the note. " + (e.message || "")); }
+    });
+    admBtn(acts, vis === "public" ? "Make private" : "Make public", "", async () => {
+      try { await updateDoc(ref, { visibility: vis === "public" ? "private" : "public" }); await loadCommunityThemes(); await admThemeDetail(src); } catch (e) { toast("Couldn't change it."); }
+    });
+    admBtn(acts, "Delete", "btn-danger", async () => {
+      if (!confirm(`Delete the “${x.name}” theme? People using it go back to the default look.`)) return;
+      try { await deleteDoc(ref); CTHEMES.delete("u_" + src.id); toast("Theme deleted"); admShow("themes"); } catch (e) { toast("Couldn't delete it."); }
+    });
+  } else {
+    na.innerHTML = "<small>This note is saved when you approve the theme.</small>";
+    admBtn(acts, "Approve", "primary", async () => {
+      try { await admApproveTheme(ref, x, { note: note.value, by: st.owner, byName: st.name }); toast("Theme approved"); admShow("themes"); } catch (e) { toast("Couldn't approve. " + (e.message || "")); }
+    });
+    admBtn(acts, "Reject", "btn-danger", async () => {
+      try { if (await admRejectTheme(ref, x)) { toast("Theme rejected"); admShow("themes"); } } catch (e) { toast("Couldn't reject it."); }
+    });
+  }
+}
 const admMods = async out => {
   out.insertAdjacentHTML("beforeend", "<p><small>To add a moderator, find them in the Users tab and press “Make mod”.</small></p>");
   await admList(out, "admins", "No moderators yet.");
@@ -5496,7 +5639,12 @@ const THEMES = {
     colors: { bg: "#ffd3e6", title: "#5a2150", top: "#ec5fa0", sent: "#f0629f", recv: "#ffeaf4", accent: "#d6458f" } }
 };
 // Community themes ("u_" + Firestore id) are data-only specs; themeTypes/{id} holds the approved ones.
-const CTHEMES = new Map(); // id -> { name, vis, owner, by, spec }
+const CTHEMES = new Map(); // id -> { name, vis, owner, by, desc, note, spec }
+function ctFrom(x) {
+  x = x || {};
+  return { name: String(x.name || "Theme").slice(0, 30), vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || ""),
+    desc: String(x.desc || "").slice(0, 200), note: String(x.modNote || "").slice(0, 300), spec: window.qlixThemeParts(x.spec || {}).norm };
+}
 let currentTheme = "default";
 try { let t = localStorage.getItem("qlixTheme"); if (t === "patco") t = "metallic"; if (t && THEMES[t]) currentTheme = t; } catch {}
 try {
@@ -5513,7 +5661,7 @@ function applyStyleTheme() {
     if (!st) { st = document.createElement("style"); st.id = "qlixCustomTheme"; document.head.appendChild(st); }
     st.textContent = window.qlixThemeCss(c.spec);
     root.setAttribute("data-theme", "custom");
-    try { localStorage.setItem("qlixThemeSpec", JSON.stringify({ name: c.name, spec: c.spec })); } catch {}
+    try { localStorage.setItem("qlixThemeSpec", JSON.stringify({ name: c.name, spec: c.spec })); } catch { try { localStorage.removeItem("qlixThemeSpec"); } catch {} }
     return;
   }
   if (st) st.textContent = "";
@@ -5550,7 +5698,7 @@ async function syncCommunityTheme(id) {
       currentTheme = "default"; cacheTheme("default"); applyStyleTheme(); renderThemes(); saveThemeToProfile("default"); return;
     }
     const x = sn.data();
-    CTHEMES.set(id, { name: String(x.name || "Theme").slice(0, 30), vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || ""), spec: window.qlixThemeParts(x.spec || {}).norm });
+    CTHEMES.set(id, ctFrom(x));
     currentTheme = id; cacheTheme(id); applyStyleTheme(); renderThemes();
   } catch (e) { /* offline or no access: keep what this device already has */ }
 }
@@ -5559,7 +5707,7 @@ function resetThemeOnSignOut() {
   try { localStorage.removeItem("qlixTheme"); localStorage.removeItem("qlixThemeSpec"); } catch {}
   applyStyleTheme();
 }
-function specSwatch(sp) { return `linear-gradient(180deg,${sp.top} 0 26%,transparent 26%),linear-gradient(135deg,${sp.bg1},${sp.bg2})`; }
+function specSwatch(sp) { return `linear-gradient(180deg,${sp.top} 0 26%,transparent 26%),` + (sp.img ? `url("${sp.img}") center/cover` : `linear-gradient(135deg,${sp.bg1},${sp.bg2})`); }
 function themeMeta(id) {
   if (THEMES[id]) return { name: THEMES[id].name, swatch: THEMES[id].swatch };
   const c = CTHEMES.get(id);
@@ -5615,13 +5763,13 @@ applyColors();
 
 // ---- Theme library: official themes live in code; community themes are approved specs in themeTypes.
 // Same flow as frames: send for review -> moderators approve -> public ones show up in Browse for everyone.
-let tlTab = "browse", tlFilter = "all", tlLoadErr = false, tlInited = false, tlDark = false;
+let tlTab = "browse", tlFilter = "all", tlLoadErr = false, tlInited = false, tlDark = false, tlImg = "";
 async function loadCommunityThemes() {
   try {
     const sn = await getDocs(collection(db, "themeTypes"));
     const keep = CTHEMES.get(currentTheme);
     CTHEMES.clear();
-    sn.docs.forEach(d => { const x = d.data(); CTHEMES.set("u_" + d.id, { name: String(x.name || "Theme").slice(0, 30), vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || ""), spec: window.qlixThemeParts(x.spec || {}).norm }); });
+    sn.docs.forEach(d => CTHEMES.set("u_" + d.id, ctFrom(d.data())));
     if (keep && !CTHEMES.has(currentTheme) && currentTheme.startsWith("u_")) CTHEMES.set(currentTheme, keep);
     tlLoadErr = false;
   } catch (e) { tlLoadErr = true; }
@@ -5632,6 +5780,7 @@ function openThemeLibrary(tab) {
   document.querySelectorAll("[data-tltab]").forEach(b => { const on = b.dataset.tltab === tlTab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
   document.getElementById("tlBrowse").hidden = tlTab !== "browse";
   document.getElementById("tlCreate").hidden = tlTab !== "create";
+  document.getElementById("tlDetail").hidden = true;
   document.getElementById("themeLibModal").classList.add("open");
   if (tlTab === "browse") { renderThemeBrowse(); loadCommunityThemes().then(renderThemeBrowse); }
   else { initThemeCreate(); renderMyThemeSubs(); }
@@ -5642,27 +5791,53 @@ function renderThemeBrowse() {
   const q = document.getElementById("tlSearch").value.trim().toLowerCase();
   const rows = Object.entries(THEMES).map(([id, t]) => ({ id, name: t.name, swatch: t.swatch, kind: "official", rank: 0 }));
   CTHEMES.forEach((c, id) => {
-    if (c.vis === "public" || c.owner === uid || id === currentTheme) rows.push({ id, name: c.name, swatch: specSwatch(c.spec), kind: c.owner === uid ? "mine" : "community", rank: c.owner === uid ? 1 : 2, by: c.by, vis: c.vis });
+    if (c.vis === "public" || c.owner === uid || id === currentTheme) rows.push({ id, name: c.name, swatch: specSwatch(c.spec), kind: c.owner === uid ? "mine" : "community", rank: c.owner === uid ? 1 : 2, by: c.by, vis: c.vis, desc: c.desc, note: c.note });
   });
-  const shown = rows.filter(r => (tlFilter === "all" || r.kind === tlFilter || (tlFilter === "community" && r.kind === "mine")) && (!q || (r.name + " " + (r.by || "")).toLowerCase().includes(q)))
+  const shown = rows.filter(r => (tlFilter === "all" || r.kind === tlFilter || (tlFilter === "community" && r.kind === "mine")) && (!q || (r.name + " " + (r.by || "") + " " + (r.desc || "")).toLowerCase().includes(q)))
     .sort((a, b) => (b.id === currentTheme) - (a.id === currentTheme) || a.rank - b.rank || a.name.localeCompare(b.name));
   list.innerHTML = shown.map(r => `<button type="button" class="theme-tile tl-tile${r.id === currentTheme ? " active" : ""}" data-id="${esc(r.id)}" aria-pressed="${r.id === currentTheme}">
       <div class="sw" style="background:${esc(r.swatch)}"></div>
-      <span><b>${esc(r.name)}</b>${r.vis ? `<span class="fr-tag">${r.vis === "public" ? "🌐" : "🔒"}</span>` : ""}</span>
+      <span><b>${esc(r.name)}</b>${r.vis ? `<span class="fr-tag">${r.vis === "public" ? "🌐" : "🔒"}</span>` : ""}${r.note ? `<span class="fr-tag" title="Has a note from the moderators">📌</span>` : ""}</span>
       <small>${r.kind === "official" ? "Official" : r.by ? "by " + esc(r.by) : "Community"}</small>
-      <small>${r.id === currentTheme ? "✓ In use" : "Use"}</small></button>`).join("")
+      ${r.desc ? `<small class="tl-desc">${esc(r.desc)}</small>` : ""}
+      <small>${r.id === currentTheme ? "✓ In use · Details" : "Details"}</small></button>`).join("")
     + (!shown.length ? "<p><small>No themes match.</small></p>" : "")
     + (tlLoadErr && tlFilter !== "official" ? "<p><small>Couldn't load community themes right now.</small></p>" : "");
-  list.querySelectorAll("[data-id]").forEach(b => b.onclick = () => pickTheme(b.dataset.id));
+  list.querySelectorAll("[data-id]").forEach(b => b.onclick = () => showThemeDetail(b.dataset.id));
+}
+function showThemeDetail(id) {
+  document.getElementById("tlBrowse").hidden = true;
+  document.getElementById("tlDetail").hidden = false;
+  renderThemeDetail(id);
+}
+function hideThemeDetail() {
+  document.getElementById("tlDetail").hidden = true;
+  document.getElementById("tlBrowse").hidden = false;
+  renderThemeBrowse();
+}
+function renderThemeDetail(id) {
+  const box = document.getElementById("tlDetail"), c = CTHEMES.get(id);
+  if (!THEMES[id] && !c) { hideThemeDetail(); return; }
+  const m = themeMeta(id), inUse = id === currentTheme;
+  box.innerHTML = `<button class="btn btn-sm" id="tlBack" type="button">← Back to themes</button>
+    <div class="tl-hero" style="background:${esc(m.swatch)}"></div>
+    <h4 class="tl-dname">${esc(m.name)}<span class="fr-tag">${c ? (c.vis === "public" ? "🌐 Public" : "🔒 Private") : "Official"}</span></h4>
+    <small style="opacity:.7;">${c ? (c.by ? "by " + esc(c.by) : "Community theme") : "Made by the Qlix team"}</small>
+    ${c && c.desc ? `<p class="tl-dtext">${esc(c.desc)}</p>` : ""}
+    ${c && c.note ? `<div class="tl-note"><b>📌 Note from the moderators</b><span>${esc(c.note)}</span></div>` : ""}
+    <div style="margin-top:10px;"><button class="btn btn-sm primary" id="tlUse" type="button"${inUse ? " disabled" : ""}>${inUse ? "✓ In use" : "Use this theme"}</button></div>`;
+  box.querySelector("#tlBack").onclick = hideThemeDetail;
+  box.querySelector("#tlUse").onclick = () => { pickTheme(id); renderThemeDetail(id); };
 }
 document.getElementById("openThemeLib").onclick = () => openThemeLibrary("browse");
 document.querySelectorAll("[data-tltab]").forEach(b => b.onclick = () => openThemeLibrary(b.dataset.tltab));
 document.querySelectorAll("[data-tlf]").forEach(b => b.onclick = () => { tlFilter = b.dataset.tlf; renderThemeBrowse(); });
 document.getElementById("tlSearch").oninput = () => renderThemeBrowse();
 
-const TL_IDS = { bg1: "tlBg1", bg2: "tlBg2", angle: "tlAngle", top: "tlTop", accent: "tlAccent", sent: "tlSent", recv: "tlRecv", panel: "tlPanel", glass: "tlGlass", radius: "tlRadius", shape: "tlShape", cards: "tlCards", font: "tlFont" };
+const TL_IDS = { bg1: "tlBg1", bg2: "tlBg2", angle: "tlAngle", top: "tlTop", accent: "tlAccent", sent: "tlSent", recv: "tlRecv", panel: "tlPanel", glass: "tlGlass", radius: "tlRadius", shape: "tlShape", cards: "tlCards", font: "tlFont", imgDim: "tlImgDim" };
 function readThemeSpec() {
   const s = {}; Object.entries(TL_IDS).forEach(([k, id]) => { s[k] = document.getElementById(id).value; });
+  s.img = tlImg;
   if (!document.getElementById("tlDAuto").checked) { s.dbg1 = document.getElementById("tlDBg1").value; s.dbg2 = document.getElementById("tlDBg2").value; }
   return s;
 }
@@ -5670,15 +5845,29 @@ function fillThemeForm(sp) {
   Object.entries(TL_IDS).forEach(([k, id]) => { if (sp[k] !== undefined) document.getElementById(id).value = sp[k]; });
   paintThemePreview();
 }
-function paintThemePreview() {
-  const p = window.qlixThemeParts(readThemeSpec()), el = document.getElementById("tlPrev");
-  el.classList.toggle("dark", tlDark);
+// paints one preview box from a spec; used by the theme maker and by the admin theme details
+function paintSpecPreview(el, spec, dark) {
+  const p = window.qlixThemeParts(spec);
+  el.classList.toggle("dark", dark);
   el.removeAttribute("style");
-  Object.entries(tlDark ? { ...p.light, ...p.dark } : p.light).forEach(([k, v]) => el.style.setProperty(k, v));
-  el.style.setProperty("--pv-bg", tlDark ? p.light["--t-bg-dark"] : p.light["--t-bg"]);
-  el.style.setProperty("--pv-recv", tlDark ? p.light["--t-recv-dark"] : p.light["--t-recv"]);
+  Object.entries(dark ? { ...p.light, ...p.dark } : p.light).forEach(([k, v]) => el.style.setProperty(k, v));
+  let bg = dark ? p.light["--t-bg-dark"] : p.light["--t-bg"];
+  if (p.norm.img) { const dm = p.norm.imgDim / 100, a = dark ? Math.min(0.85, dm + 0.3) : dm; bg = `linear-gradient(rgba(0,0,0,${a}),rgba(0,0,0,${a})), url("${p.norm.img}") center/cover no-repeat, ${bg}`; }
+  el.style.setProperty("--pv-bg", bg);
+  el.style.setProperty("--pv-recv", dark ? p.light["--t-recv-dark"] : p.light["--t-recv"]);
+  return p;
+}
+const TL_PREV_HTML = `<div class="tl-p-top"><span>Qlix</span><span>♡</span></div><div class="tl-p-body"><div class="tl-p-hello">Welcome back!</div><div class="tl-p-tabs"><span class="a">Everyone</span><span>Following</span></div><div class="tl-p-card"><b>Display Name</b><small>@handle · just now</small><span>This is what a post looks like in this theme.</span><span><span class="tl-p-btn">♥ Like</span> <span class="tl-p-btn tl-p-prim">Follow</span></span><div class="tl-p-msg r">Their message</div><div class="tl-p-msg s">My message</div></div></div>`;
+function paintThemePreview() {
+  const p = paintSpecPreview(document.getElementById("tlPrev"), readThemeSpec(), tlDark);
   if (document.getElementById("tlDAuto").checked) { document.getElementById("tlDBg1").value = p.norm.dbg1; document.getElementById("tlDBg2").value = p.norm.dbg2; }
   document.getElementById("tlPrevDark").textContent = tlDark ? "☀️ Preview light mode" : "🌙 Preview dark mode";
+}
+function syncThemeImgUi() {
+  const t = document.getElementById("tlImgThumb");
+  t.hidden = !tlImg; if (tlImg) t.src = tlImg;
+  document.getElementById("tlImgClear").hidden = !tlImg;
+  document.getElementById("tlImgDimRow").hidden = !tlImg;
 }
 function initThemeCreate() {
   if (tlInited) return paintThemePreview();
@@ -5698,15 +5887,29 @@ function initThemeCreate() {
   };
   document.getElementById("tlDAuto").onchange = e => { document.getElementById("tlDarkRow").hidden = e.target.checked; paintThemePreview(); };
   document.getElementById("tlPrevDark").onclick = () => { tlDark = !tlDark; paintThemePreview(); };
+  const imgIn = document.getElementById("tlImgFile");
+  imgIn.onchange = async () => {
+    const f = imgIn.files[0]; if (!f) return;
+    try {
+      let d = await resizeImage(f, 1280, false, 0.6);
+      if (d.length > 300000) d = await resizeImage(f, 960, false, 0.5);
+      if (d.length > 300000) d = await resizeImage(f, 720, false, 0.45);
+      if (d.length > 380000) throw new Error("That picture is too detailed. Try a simpler one.");
+      tlImg = d; syncThemeImgUi(); paintThemePreview();
+    } catch (e) { toast(e.message || "Couldn't use that picture."); }
+    imgIn.value = "";
+  };
+  document.getElementById("tlImgClear").onclick = () => { tlImg = ""; syncThemeImgUi(); paintThemePreview(); };
+  syncThemeImgUi();
   document.getElementById("tlSend").onclick = async e => {
     const btn = e.currentTarget, name = document.getElementById("tlName").value.trim();
     if (!name) return toast("Give your theme a name.");
     btn.disabled = true;
     try {
-      await addDoc(collection(db, "themeSubmissions"), { name, spec: window.qlixThemeParts(readThemeSpec()).norm,
+      await addDoc(collection(db, "themeSubmissions"), { name, desc: document.getElementById("tlDesc").value.trim().slice(0, 200), spec: window.qlixThemeParts(readThemeSpec()).norm,
         visibility: document.querySelector('input[name="tlVis"]:checked').value,
         by: currentUser.uid, byName: currentUser.displayName || "Someone", timestamp: serverTimestamp() });
-      document.getElementById("tlName").value = "";
+      document.getElementById("tlName").value = ""; document.getElementById("tlDesc").value = "";
       toast("Sent! The moderation team will review it."); renderMyThemeSubs();
     } catch (err) { toast("Couldn't send it. " + (err.message || "")); }
     btn.disabled = false;
@@ -7031,14 +7234,15 @@ function openWrappedShareDialog(w) {
       <div class="tl-filters" id="tlFilters"><button class="btn btn-sm" data-tlf="all">All</button><button class="btn btn-sm" data-tlf="official">Official</button><button class="btn btn-sm" data-tlf="community">Community</button><button class="btn btn-sm" data-tlf="mine">Mine</button></div>
       <div id="tlList" class="tl-grid"></div>
     </div>
+    <div id="tlDetail" hidden></div>
     <div id="tlCreate" hidden>
       <div class="fl-spec">
         <strong>Make your own theme</strong>
         <ul style="margin:0; padding-left:18px;">
           <li>Pick colors and a style below. The preview updates as you go.</li>
           <li>Colors are nudged automatically so text stays readable (a very light top bar gets darkened, for example).</li>
-          <li>Themes can't contain images or custom code, just colors and style choices.</li>
-          <li>It has to follow the Qlix rules: nothing hateful, sexual or violent in the name. The moderation team checks every theme first.</li>
+          <li>You can add one background picture (it's shrunk automatically). Themes can't contain custom code.</li>
+          <li>It has to follow the Qlix rules: nothing hateful, sexual or violent in the name, description or picture. The moderation team checks every theme first.</li>
         </ul>
       </div>
       <div class="tl-form" id="tlForm">
@@ -7059,6 +7263,13 @@ function openWrappedShareDialog(w) {
         <label class="set-row"><span>Background color 1</span><input type="color" id="tlBg1"></label>
         <label class="set-row"><span>Background color 2 (same = solid)</span><input type="color" id="tlBg2"></label>
         <label class="set-row"><span>Gradient angle</span><input type="range" id="tlAngle" min="0" max="360" step="15"></label>
+        <div class="set-row" style="align-items:flex-start;"><span>Background picture<br><small style="opacity:.7;">Optional. JPG, PNG or WebP.</small></span>
+          <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;max-width:60%;">
+            <img id="tlImgThumb" class="tl-thumb" alt="Your background picture" hidden>
+            <input type="file" id="tlImgFile" accept="image/png,image/jpeg,image/webp" aria-label="Choose a background picture">
+            <button class="btn btn-sm" id="tlImgClear" type="button" hidden>Remove picture</button>
+          </span></div>
+        <label class="set-row" id="tlImgDimRow" hidden><span>Darken picture</span><input type="range" id="tlImgDim" min="0" max="70" step="5" value="0"></label>
         <label class="set-row"><span>Top bar</span><input type="color" id="tlTop"></label>
         <label class="set-row"><span>Cards</span><input type="color" id="tlPanel"></label>
         <label class="set-row"><span>Card see-through</span><input type="range" id="tlGlass" min="40" max="100" step="5"></label>
@@ -7080,6 +7291,8 @@ function openWrappedShareDialog(w) {
         <h4>Share</h4>
         <label style="font-size:13px;">Theme name</label>
         <input type="text" id="tlName" maxlength="30" placeholder="e.g. Cotton Candy">
+        <label style="font-size:13px;" for="tlDesc">Description <small style="opacity:.7;">(optional, everyone can read it)</small></label>
+        <textarea id="tlDesc" maxlength="200" rows="2" placeholder="What's the vibe? e.g. Soft pastels with rounded buttons"></textarea>
         <fieldset class="fl-vis"><legend>Who can use it</legend>
           <label><input type="radio" name="tlVis" value="public" checked> 🌐 <b>Public</b>: anyone can find it in Browse and use it</label>
           <label><input type="radio" name="tlVis" value="private"> 🔒 <b>Private</b>: only you can use it</label>
