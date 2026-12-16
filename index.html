@@ -239,6 +239,7 @@ textarea{ min-height:70px; margin-bottom:8px; }
 .adm-search input{ flex:1; margin:0; }
 .adm-tag{ display:inline-block; font-size:11px; font-weight:bold; background:#c0392b; color:#fff; border-radius:8px; padding:1px 7px; margin-left:6px; }
 
+#modBanner{ position:sticky; top:0; z-index:9999; background:#c0392b; color:#fff; text-align:center; font-size:13px; font-weight:600; padding:8px 12px; padding-top:calc(8px + env(safe-area-inset-top, 0px)); }
 /* Onboarding (new accounts) */
 .ob-modal{ max-width:420px; }
 .ob-body{ text-align:left; padding-top:22px; gap:10px; }
@@ -1349,8 +1350,9 @@ body.dark .eg-body label{ color:#ccc; }
       <button class="btn btn-sm" id="wrappedProfileBtn" style="width:100%; display:none; background:#eee;">🎁 My Qlix Wrapped</button>
       <button class="btn btn-sm" id="modalMuteBtn" style="width:100%; display:none; background:#eee;">Mute user</button>
       <button class="btn btn-sm" id="modalBlockBtn" style="width:100%; display:none; background:#eee;">Block user</button>
+      <button class="btn btn-sm" id="reportUserBtn" style="width:100%; display:none; background:#eee;">🚩 Report user</button>
 
-      <div id="adminActions" style="display:none; gap:6px; width:100%;"><button class="btn btn-sm" id="verifyBtn" style="flex:1;">Verify ✔</button><button class="btn btn-sm btn-danger" id="banBtn" style="flex:1;">Ban</button></div>
+      <div id="adminActions" style="display:none; gap:6px; width:100%;"><button class="btn btn-sm" id="verifyBtn" style="flex:1;">Verify ✔</button><button class="btn btn-sm" id="timeoutBtn" style="flex:1;">⏱ Timeout</button><button class="btn btn-sm btn-danger" id="banBtn" style="flex:1;">Ban</button></div>
 
       <!--what the hell is this code i was writing like a year agoooo!-->
       <div class="edit-form" id="editForm"> 
@@ -1676,7 +1678,7 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { 
-  getFirestore, collection, addDoc as fbAddDoc, getDocs, doc, setDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc, arrayUnion, arrayRemove 
+  getFirestore, collection, addDoc as fbAddDoc, getDocs, doc, setDoc as fbSetDoc, getDoc, deleteDoc, serverTimestamp, query, where, onSnapshot, updateDoc, arrayUnion, arrayRemove 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
 
 import { updatePassword, verifyBeforeUpdateEmail, linkWithPopup, linkWithCredential, unlink } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
@@ -1939,6 +1941,7 @@ async function notifyMentions(text, postOrCommentId, groupId) {
 const REACTIONS = ["❤️","👍","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
 let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
+let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null;
 // Profile frames: moderators assign one per person; stored in frames/{uid} = { frame: key }
 const FRAMES = new Map();     // frame design id -> { name, img }  (frameTypes collection, made in the admin panel)
 const userFrames = new Map(); // uid -> frame design id            (frames collection)
@@ -2544,7 +2547,7 @@ function createPostCard(post) {
     const byId = Object.fromEntries(comments.map(c => [c.id, c]));
     const commentsCol = (post.groupId ? "gposts" : "posts");
     const renderComment = (c, depth, container) => {
-      const canDeleteComment = !c.deleted && ((currentUser && currentUser.uid === c.authorId) || isAuthor);
+      const canDeleteComment = !c.deleted && ((currentUser && currentUser.uid === c.authorId) || isAuthor || isAdmin || (post.groupId && groupCtx && groupCtx.id === post.groupId && groupCtx.admin));
       const thread = document.createElement("div");
       thread.className = "comment-thread";
       const cDiv = document.createElement("div");
@@ -2980,6 +2983,10 @@ async function openUserProfile(authorId) {
       openUserProfile(authorId);
     };
 
+    const repBtn = document.getElementById("reportUserBtn");
+    repBtn.style.display = "block";
+    repBtn.onclick = () => reportUser(authorId, name);
+
     const muteBtn = document.getElementById("modalMuteBtn");
     const isMuted = mutedIds.has(authorId);
     muteBtn.style.display = isBlocked ? "none" : "block";
@@ -3005,6 +3012,11 @@ async function openUserProfile(authorId) {
         else { await setDoc(ref, { timestamp: serverTimestamp() }); verifiedIds.add(authorId); }
         openUserProfile(authorId);
       };
+      const tBtn = document.getElementById("timeoutBtn");
+      tBtn.style.display = (authorId === currentUser.uid || modIds.has(authorId)) ? "none" : "";
+      let tOn = false; try { const ts = await getDoc(doc(db, "timeouts", authorId)); tOn = ts.exists() && ts.data().until.toMillis() > Date.now(); } catch (e) {}
+      tBtn.textContent = tOn ? "End timeout" : "⏱ Timeout";
+      tBtn.onclick = async () => { try { await toggleTimeout(authorId, name, tOn); } catch (e) { toast(e.message || "Couldn't change the timeout"); } openUserProfile(authorId); };
       const isBan = (await getDoc(doc(db, "banned", authorId))).exists();
       bBtn.textContent = isBan ? "Unban" : "Ban";
       bBtn.onclick = async () => {
@@ -3032,6 +3044,7 @@ async function openUserProfile(authorId) {
     msgBtn.style.display = "none";
     document.getElementById("modalBlockBtn").style.display = "none";
     document.getElementById("modalMuteBtn").style.display = "none";
+    document.getElementById("reportUserBtn").style.display = "none";
     document.getElementById("adminActions").style.display = "none";
     followBtn.style.display = "none";
     friendBadge.style.display = "none";
@@ -3807,7 +3820,44 @@ function pushForNotification(n) {
   if (!n || !n.recipientId || n.recipientId === (currentUser && currentUser.uid) || !ALERT_TYPES.has(n.type) || n.type === "newpost") return; // newpost is sent in batches by notifyFollowers
   pushCall("/push", { to: n.recipientId, type: n.type, snippet: String(n.snippet || "").slice(0, 120), postId: n.postId || null, chatId: n.chatId || null, groupId: n.groupId || null }).catch(() => {});
 }
+// ---- Timeouts + raid mode. The Firestore rules do the real blocking; this just explains it and stops the write early.
+function raidActive() { return !!(raidState && raidState.on && (!raidState.until || raidState.until.toMillis() > Date.now())); }
+function isNewAcct() { try { return Date.now() - new Date(currentUser.metadata.creationTime).getTime() < 7 * 864e5; } catch (e) { return true; } }
+function muteReason() {
+  if (isAdmin || !currentUser) return "";
+  if (raidActive() && (raidState.scope !== "new" || isNewAcct())) return "🚨 Raid mode is on: posting, commenting and messaging are paused for now. You can still read everything.";
+  if (myTimeoutUntil > Date.now()) return "⏱ You're timed out until " + new Date(myTimeoutUntil).toLocaleString() + "." + (myTimeoutReason ? " Reason: " + myTimeoutReason : "");
+  return "";
+}
+function updateModBanner() {
+  let el = document.getElementById("modBanner"), msg = muteReason();
+  if (!msg && isAdmin && raidActive()) msg = "🚨 Raid mode is ON. Everyone else is muted; moderators can still post.";
+  if (!msg) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "modBanner"; document.body.prepend(el); }
+  el.textContent = msg;
+}
+function startModWatch() {
+  stopModWatch();
+  modWatchUnsubs.push(onSnapshot(doc(db, "settings", "raid"), sn => { raidState = sn.exists() ? sn.data() : null; updateModBanner(); }, () => {}));
+  modWatchUnsubs.push(onSnapshot(doc(db, "timeouts", currentUser.uid), sn => {
+    const d = sn.exists() ? sn.data() : null;
+    myTimeoutUntil = d && d.until ? d.until.toMillis() : 0; myTimeoutReason = (d && d.reason) || ""; updateModBanner();
+  }, () => {}));
+  modBannerTimer = setInterval(updateModBanner, 15000);
+}
+function stopModWatch() {
+  modWatchUnsubs.forEach(u => u()); modWatchUnsubs = []; clearInterval(modBannerTimer);
+  raidState = null; myTimeoutUntil = 0; myTimeoutReason = ""; updateModBanner();
+}
+function gateWrite(ref) {
+  const p = ref && ref.path;
+  if (!p || !/^(g?posts|direct_messages|gchats)(\/|$)/.test(p) || p.includes("/likes/")) return;
+  const why = muteReason();
+  if (why) { toast(why); throw new Error(why); }
+}
+async function setDoc(ref, data, opts) { gateWrite(ref); return opts ? fbSetDoc(ref, data, opts) : fbSetDoc(ref, data); }
 async function addDoc(ref, data) { // same as Firestore addDoc, plus a push for every notification written
+  gateWrite(ref);
   const r = await fbAddDoc(ref, data);
   if (ref && ref.path === "notifications") pushForNotification(data);
   return r;
@@ -4898,7 +4948,9 @@ function loadUserMeta(u) {
     isAdmin = sn.exists();
     if (isAdmin) modIds.add(currentUser.uid);
     document.getElementById("modBtn").style.display = isAdmin ? "inline-block" : "none";
+    updateModBanner();
   }).catch(() => {});
+  startModWatch();
   if (bmUnsub) bmUnsub();
   bmUnsub = onSnapshot(collection(db, "users", currentUser.uid, "bookmarks"), sn => {
     bookmarkIds = new Set(sn.docs.map(d => d.id));
@@ -4907,12 +4959,12 @@ function loadUserMeta(u) {
 }
 function resetUserMeta() {
   if (bmUnsub) bmUnsub();
-  bookmarkIds = new Set(); myPinnedId = null; isAdmin = false;
+  bookmarkIds = new Set(); myPinnedId = null; isAdmin = false; stopModWatch();
   document.getElementById("modBtn").style.display = "none";
 }
 
 // Admin panel (every action is also enforced by your Firestore rules, so hiding the button is only cosmetic)
-const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["verified", "Verified"], ["frames", "Frames"], ["themes", "Themes"], ["mods", "Moderators"]];
+const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["timeouts", "Timeouts"], ["raid", "🚨 Raid"], ["verified", "Verified"], ["frames", "Frames"], ["themes", "Themes"], ["mods", "Moderators"]];
 let admSeq = 0;
 function openMod(tab) {
   if (!isAdmin) return;
@@ -4932,7 +4984,7 @@ async function admShow(tab) {
   body.innerHTML = "<p>Loading…</p>";
   try {
     const out = document.createElement("div");
-    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, verified: admVerified, frames: admFrames, themes: admThemes, mods: admMods }[tab])(out);
+    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, timeouts: admTimeouts, raid: admRaid, verified: admVerified, frames: admFrames, themes: admThemes, mods: admMods }[tab])(out);
     if (seq !== admSeq) return; // user clicked another tab meanwhile
     body.innerHTML = ""; body.appendChild(out);
   } catch (e) { if (seq === admSeq) body.innerHTML = "<p>Couldn't load this tab. " + esc(e.message || "") + "</p>"; }
@@ -4955,6 +5007,7 @@ async function admOverview(out) {
     ["Groups", collection(db, "groups"), "groups"],
     ["Open reports", collection(db, "reports"), "reports"],
     ["Banned", collection(db, "banned"), "banned"],
+    ["Timed out", query(collection(db, "timeouts"), where("until", ">", Timestamp.now())), "timeouts"],
     ["Verified", collection(db, "verified"), "verified"],
     ["Frames", collection(db, "frames"), "frames"],
     ["Moderators", collection(db, "admins"), "mods"]
@@ -4974,7 +5027,30 @@ async function admReports(out) {
   const sn = await getDocs(query(collection(db, "reports"), orderBy("timestamp", "desc"), limit(100)));
   if (sn.empty) { out.innerHTML = "<p>No reports 🎉</p>"; return; }
   const groups = new Map(); // one card per reported post
-  sn.docs.forEach(r => { const id = r.data().postId; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(r); });
+  const ureps = new Map(); // reports about a person (not a post)
+  sn.docs.forEach(r => {
+    const d = r.data();
+    if (d.userId) { if (!ureps.has(d.userId)) ureps.set(d.userId, []); ureps.get(d.userId).push(r); return; }
+    const id = d.postId; if (!groups.has(id)) groups.set(id, []); groups.get(id).push(r);
+  });
+  for (const [uid, rs] of ureps) {
+    let u = null; try { const us = await getDoc(doc(db, "users", uid)); if (us.exists()) u = us.data(); } catch (e) {}
+    const name = u ? (u.displayName || "(no name)") : "(deleted account)";
+    const item = document.createElement("div"); item.className = "mod-item"; item.style.display = "block";
+    const why = rs.map(r => r.data().reason).filter(Boolean).slice(0, 3).map(t => `<div style="font-size:12px;opacity:.8;">“${esc(t)}”</div>`).join("");
+    item.innerHTML = `<div>👤 <strong>${esc(name)}</strong>${u && u.handle ? " @" + esc(u.handle) : ""}<span class="adm-tag">${rs.length} ${rs.length > 1 ? "reports" : "report"}</span>${why}</div><div class="mod-actions" style="margin-top:6px;"></div>`;
+    const acts = item.querySelector(".mod-actions"), clear = () => Promise.all(rs.map(r => deleteDoc(r.ref)));
+    if (u) admBtn(acts, "View profile", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(uid); });
+    if (uid !== currentUser.uid && !modIds.has(uid)) {
+      admBtn(acts, "⏱ Timeout", "", async () => { if (await toggleTimeout(uid, name, false)) { await clear(); item.remove(); } });
+      admBtn(acts, "Ban", "btn-danger", async () => {
+        if (!confirm(`Ban ${name}? They won't be able to post, comment or message.`)) return;
+        await setDoc(doc(db, "banned", uid), { timestamp: serverTimestamp() }); await clear(); item.remove(); toast("Banned");
+      });
+    }
+    admBtn(acts, "Dismiss", "", async () => { await clear(); item.remove(); });
+    out.appendChild(item);
+  }
   const rows = await Promise.all([...groups].map(async ([id, rs]) => [id, rs, await getDoc(doc(db, "posts", id))]));
   rows.forEach(([postId, rs, ps]) => {
     const p = ps.exists() ? ps.data() : null;
@@ -5002,12 +5078,76 @@ async function admReports(out) {
   });
 }
 
+// one report per person per account (fixed doc id), so nobody can flood the queue
+async function reportUser(id, name) {
+  if (!currentUser) return needLogin();
+  if (id === currentUser.uid) return toast("You can't report yourself.");
+  const reason = prompt(`Report ${name}. What's going on? (optional, mods will see it)`, "");
+  if (reason === null) return;
+  try {
+    await fbSetDoc(doc(db, "reports", "u_" + id + "_" + currentUser.uid), { userId: id, reporterId: currentUser.uid, reason: reason.trim().slice(0, 300), timestamp: serverTimestamp() });
+    toast("Reported. Thanks, a moderator will take a look.");
+  } catch (e) { toast("You've already reported this person."); }
+}
+function parseDuration(str) {
+  const m = String(str || "").trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(m|h|d|w)[a-z]*$/);
+  return m ? parseFloat(m[1]) * { m: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[m[2]] : 0;
+}
+// returns true if the person is timed out afterwards
+async function toggleTimeout(id, name, active) {
+  if (active) { await deleteDoc(doc(db, "timeouts", id)); toast("Timeout ended"); return false; }
+  const raw = prompt(`Time out ${name} for how long?\nExamples: 10m, 1h, 1d, 7d (up to 365d)`, "1h");
+  if (raw === null) return false;
+  const ms = parseDuration(raw);
+  if (ms < 6e4 || ms > 365 * 864e5) { toast("Couldn't read that. Try 30m, 2h or 3d"); return false; }
+  const reason = (prompt("Reason (optional, they will see it):", "") || "").trim().slice(0, 200);
+  await setDoc(doc(db, "timeouts", id), { until: Timestamp.fromMillis(Date.now() + ms), by: currentUser.uid, reason, at: serverTimestamp() });
+  toast(`${name} is timed out`); return true;
+}
+// removes everything a person has posted to the main feed (handy after a raid)
+async function purgePosts(id, name) {
+  const sn = await getDocs(query(collection(db, "posts"), where("authorId", "==", id), limit(500)));
+  if (sn.empty) return toast("No posts to delete");
+  if (!confirm(`Delete ${sn.size}${sn.size === 500 ? "+" : ""} post(s) by ${name}? This can't be undone.`)) return;
+  for (let i = 0; i < sn.docs.length; i += 100) {
+    const b = writeBatch(db); sn.docs.slice(i, i + 100).forEach(d => b.delete(d.ref)); await b.commit();
+  }
+  sn.docs.forEach(d => document.querySelectorAll(`#post-${d.id}`).forEach(el => el.remove()));
+  toast(`Deleted ${sn.size} posts`);
+}
+async function admRaid(out) {
+  const sn = await getDoc(doc(db, "settings", "raid")), st = sn.exists() ? sn.data() : {};
+  const active = !!st.on && (!st.until || st.until.toMillis() > Date.now());
+  const box = document.createElement("div"); box.className = "mod-item"; box.style.display = "block";
+  box.innerHTML = `<h4 style="margin:0 0 6px;">${active ? "🚨 Raid mode is ON" : "Raid mode is off"}</h4>
+    <p style="margin:0 0 10px;font-size:13px;opacity:.85;">${active
+      ? `Started by ${esc(st.byName || "a moderator")}${st.until ? ", ends " + esc(st.until.toDate().toLocaleString()) : ", stays on until you turn it off"}. ${st.scope === "new" ? "Accounts newer than 7 days are muted." : "Everyone except moderators is muted."}`
+      : "Use this when the site is being flooded. Muted people can't post, comment, vote, message, start chats or groups, edit posts or send notifications, but they can still read. Moderators are never affected."}</p>
+    ${active ? "" : `<label style="display:block;margin-bottom:6px;font-size:13px;">Who gets muted: <select id="raidScope"><option value="all">Everyone except moderators</option><option value="new">Only accounts newer than 7 days</option></select></label>
+    <label style="display:block;margin-bottom:10px;font-size:13px;">For how long: <select id="raidFor"><option value="0">Until I turn it off</option><option value="1">1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select></label>`}
+    <div class="mod-actions"></div>`;
+  const acts = box.querySelector(".mod-actions"), by = currentUser.displayName || currentUser.email || "a moderator";
+  if (active) admBtn(acts, "Turn off raid mode", "", async () => {
+    await setDoc(doc(db, "settings", "raid"), { on: false, scope: "all", by: currentUser.uid, byName: by, at: serverTimestamp() });
+    toast("Raid mode off"); admShow("raid");
+  });
+  else admBtn(acts, "🚨 Turn on raid mode", "btn-danger", async () => {
+    if (!confirm("Mute everyone who isn't a moderator right now?")) return;
+    const hrs = Number(box.querySelector("#raidFor").value);
+    const data = { on: true, scope: box.querySelector("#raidScope").value, by: currentUser.uid, byName: by, at: serverTimestamp() };
+    if (hrs) data.until = Timestamp.fromMillis(Date.now() + hrs * 36e5);
+    await setDoc(doc(db, "settings", "raid"), data);
+    toast("Raid mode on"); admShow("raid");
+  });
+  out.appendChild(box);
+}
 async function admUserRow(id, u) {
   const row = document.createElement("div"); row.className = "mod-item";
-  let banned = false;
+  let banned = false, tUntil = 0;
   try { banned = (await getDoc(doc(db, "banned", id))).exists(); } catch (e) {}
+  try { const ts = await getDoc(doc(db, "timeouts", id)); if (ts.exists() && ts.data().until) tUntil = ts.data().until.toMillis(); } catch (e) {}
   const name = u ? (u.displayName || "(no name)") : "(deleted account)";
-  row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(avatarSrc(u && u.photoURL, name))}" alt="">${frameOv(id)}</span><div><strong>${esc(name)}${vbadge(id)}</strong><small>${u && u.handle ? "@" + esc(u.handle) : esc(id)}</small></div></div><div class="mod-actions"></div>`;
+  row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(avatarSrc(u && u.photoURL, name))}" alt="">${frameOv(id)}</span><div><strong>${esc(name)}${vbadge(id)}</strong><small>${u && u.handle ? "@" + esc(u.handle) : esc(id)}${u && u.joined && u.joined.toDate ? " · joined " + esc(u.joined.toDate().toLocaleDateString()) : ""}${tUntil > Date.now() ? " · ⏱ timed out until " + esc(new Date(tUntil).toLocaleString()) : ""}</small></div></div><div class="mod-actions"></div>`;
   const acts = row.querySelector(".mod-actions");
   if (u) admBtn(acts, "View", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(id); });
   const frameLabel = () => frameOf(id) ? "🖼 " + frameOf(id).name : "🖼 Frame";
@@ -5036,6 +5176,13 @@ async function admUserRow(id, u) {
       mb.textContent = modIds.has(id) ? "Remove mod" : "Make mod";
       const st = row.querySelector(".adm-who strong"); if (st) st.innerHTML = esc(name) + vbadge(id);
     });
+    if (!modIds.has(id)) {
+      const tb = admBtn(acts, tUntil > Date.now() ? "End timeout" : "⏱ Timeout", "", async () => {
+        const on = await toggleTimeout(id, name, tUntil > Date.now());
+        tUntil = on ? Date.now() + 1 : 0; tb.textContent = on ? "End timeout" : "⏱ Timeout";
+      });
+      admBtn(acts, "🧹 Delete posts", "btn-danger", () => purgePosts(id, name));
+    }
     const bb = admBtn(acts, banned ? "Unban" : "Ban", "btn-danger", async () => {
       if (banned) { await deleteDoc(doc(db, "banned", id)); banned = false; toast("Unbanned"); }
       else {
@@ -5049,39 +5196,63 @@ async function admUserRow(id, u) {
 }
 
 async function admUsers(out) {
-  out.innerHTML = `<div class="adm-search"><input type="text" id="admQ" placeholder="Search by handle, or paste a user ID…" autocomplete="off" autocapitalize="none"><button class="btn btn-sm" id="admQGo">Search</button></div><div id="admRes"></div>`;
-  const input = out.querySelector("#admQ"), res = out.querySelector("#admRes");
-  const run = async () => {
-    const q = input.value.trim().replace(/^@/, "");
-    res.innerHTML = "<p>Searching…</p>";
+  out.innerHTML = `<div class="adm-search"><input type="text" id="admQ" placeholder="Search by handle, or paste a user ID…" autocomplete="off" autocapitalize="none"><button class="btn btn-sm" id="admQGo">Search</button></div><div class="adm-search"><select id="admSort"><option value="id">All accounts</option><option value="new">Newest first (accounts with a join date)</option></select></div><div id="admRes"></div><div id="admMore" style="text-align:center;margin:10px 0;"></div>`;
+  const input = out.querySelector("#admQ"), res = out.querySelector("#admRes"), more = out.querySelector("#admMore"), sortSel = out.querySelector("#admSort");
+  const PAGE = 25; let last = null, shown = 0, seq = 0;
+  const run = async append => {
+    const my = ++seq, q = input.value.trim().replace(/^@/, "");
+    if (!append) { last = null; shown = 0; res.innerHTML = "<p>Searching…</p>"; more.innerHTML = ""; }
     try {
-      let docs = [];
-      if (q.length >= 20) { const one = await getDoc(doc(db, "users", q)); if (one.exists()) docs = [one]; }
+      let docs = [], paged = false;
+      if (!append && q.length >= 20) { const one = await getDoc(doc(db, "users", q)); if (one.exists()) docs = [one]; }
       if (!docs.length) {
-        const h = q.toLowerCase();
-        const base = h ? query(collection(db, "users"), where("handle", ">=", h), where("handle", "<=", h + "\uf8ff"), limit(15)) : query(collection(db, "users"), limit(15));
-        docs = (await getDocs(base)).docs;
+        const parts = [];
+        if (q) { const h = q.toLowerCase(); parts.push(where("handle", ">=", h), where("handle", "<=", h + "\uf8ff")); }
+        else if (sortSel.value === "new") parts.push(orderBy("joined", "desc"));
+        if (last) parts.push(startAfter(last));
+        docs = (await getDocs(query(collection(db, "users"), ...parts, limit(PAGE)))).docs; paged = true;
       }
       const rows = await Promise.all(docs.map(d => admUserRow(d.id, d.data())));
-      res.innerHTML = rows.length ? "" : "<p>No users found.</p>";
-      rows.forEach(r => res.appendChild(r));
-    } catch (e) { res.innerHTML = "<p>Search failed. " + esc(e.message || "") + "</p>"; }
+      if (my !== seq) return;
+      if (!append) res.innerHTML = rows.length ? "" : "<p>No users found.</p>";
+      rows.forEach(r => res.appendChild(r)); shown += rows.length;
+      if (paged && docs.length) last = docs[docs.length - 1];
+      more.innerHTML = "";
+      if (paged && docs.length === PAGE) {
+        const bt = document.createElement("button"); bt.className = "btn btn-sm"; bt.textContent = `View more (showing ${shown})`;
+        bt.onclick = async () => { bt.disabled = true; await run(true); }; more.appendChild(bt);
+      } else if (shown) more.innerHTML = `<small>Showing all ${shown}.</small>`;
+    } catch (e) { if (my === seq) res.innerHTML = "<p>Search failed. " + esc(e.message || "") + "</p>"; }
   };
-  out.querySelector("#admQGo").onclick = run;
-  input.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+  out.querySelector("#admQGo").onclick = () => run(false);
+  sortSel.onchange = () => run(false);
+  input.addEventListener("keydown", e => { if (e.key === "Enter") run(false); });
   setTimeout(() => { input.focus(); }, 0);
-  await run();
+  await run(false);
 }
 
 async function admList(out, coll, emptyMsg) {
-  const sn = await getDocs(query(collection(db, coll), limit(100)));
-  if (sn.empty) { out.innerHTML = `<p>${emptyMsg}</p>`; return; }
-  const rows = await Promise.all(sn.docs.map(async d => {
-    let u = null; try { const us = await getDoc(doc(db, "users", d.id)); if (us.exists()) u = us.data(); } catch (e) {}
-    return admUserRow(d.id, u);
-  }));
-  rows.forEach(r => out.appendChild(r));
+  const PAGE = 50; let last = null;
+  const holder = document.createElement("div"), more = document.createElement("div");
+  more.style.cssText = "text-align:center;margin:10px 0;"; out.appendChild(holder); out.appendChild(more);
+  const load = async () => {
+    const sn = await getDocs(query(collection(db, coll), ...(last ? [startAfter(last)] : []), limit(PAGE)));
+    if (sn.empty && !last) { holder.innerHTML = `<p>${emptyMsg}</p>`; return; }
+    const rows = await Promise.all(sn.docs.map(async d => {
+      let u = null; try { const us = await getDoc(doc(db, "users", d.id)); if (us.exists()) u = us.data(); } catch (e) {}
+      return admUserRow(d.id, u);
+    }));
+    rows.forEach(r => holder.appendChild(r));
+    if (sn.docs.length) last = sn.docs[sn.docs.length - 1];
+    more.innerHTML = "";
+    if (sn.docs.length === PAGE) {
+      const bt = document.createElement("button"); bt.className = "btn btn-sm"; bt.textContent = "View more";
+      bt.onclick = async () => { bt.disabled = true; await load(); }; more.appendChild(bt);
+    }
+  };
+  await load();
 }
+const admTimeouts = out => admList(out, "timeouts", "Nobody is timed out.");
 const admBanned = out => admList(out, "banned", "Nobody is banned.");
 const admVerified = out => admList(out, "verified", "Nobody is verified yet.");
 // frame images are squared to 256x256 PNG (keeps transparency); the picture sits in the middle ~80%
