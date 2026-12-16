@@ -1941,7 +1941,7 @@ async function notifyMentions(text, postOrCommentId, groupId) {
 const REACTIONS = ["❤️","👍","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
 let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
-let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null, myBan = null, deletingAccount = false;
+let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null, myBan = null, myAppeal = null, deletingAccount = false;
 // Profile frames: moderators assign one per person; stored in frames/{uid} = { frame: key }
 const FRAMES = new Map();     // frame design id -> { name, img }  (frameTypes collection, made in the admin panel)
 const userFrames = new Map(); // uid -> frame design id            (frames collection)
@@ -3836,10 +3836,31 @@ function updateModBanner() {
   if (!msg) { if (el) el.remove(); return; }
   if (!el) { el = document.createElement("div"); el.id = "modBanner"; document.body.prepend(el); }
   el.textContent = msg;
+  const punished = !isAdmin && currentUser && (myBan || myTimeoutUntil > Date.now());
+  if (punished) {
+    if (myAppeal && myAppeal.status === "open") el.append(" Your appeal is waiting for a moderator.");
+    else {
+      if (myAppeal && myAppeal.status === "denied") el.append(" Your appeal was denied" + (myAppeal.reply ? ": " + myAppeal.reply : "."));
+      const b = document.createElement("button"); b.className = "btn btn-sm"; b.style.marginLeft = "8px";
+      b.textContent = myAppeal ? "Appeal again" : "Appeal"; b.onclick = submitAppeal; el.append(b);
+    }
+  }
+}
+// one appeal at a time (appeals/{uid}); a moderator accepts it (lifts the ban/timeout) or denies it with a reply
+async function submitAppeal() {
+  const kind = myBan ? "ban" : "timeout";
+  const text = (prompt(`Appeal your ${kind}. Tell the moderators why it should be lifted (up to 500 characters):`, "") || "").trim();
+  if (!text) return;
+  try {
+    if (myAppeal && myAppeal.status === "denied") await deleteDoc(doc(db, "appeals", currentUser.uid));
+    await fbSetDoc(doc(db, "appeals", currentUser.uid), { text: text.slice(0, 500), kind, name: String(currentUser.displayName || currentUser.email || "").slice(0, 60), status: "open", timestamp: serverTimestamp() });
+    toast("Appeal sent. A moderator will review it.");
+  } catch (e) { toast("Couldn't send your appeal."); }
 }
 function startModWatch() {
   stopModWatch();
   modWatchUnsubs.push(onSnapshot(doc(db, "settings", "raid"), sn => { raidState = sn.exists() ? sn.data() : null; updateModBanner(); }, () => {}));
+  modWatchUnsubs.push(onSnapshot(doc(db, "appeals", currentUser.uid), sn => { myAppeal = sn.exists() ? sn.data() : null; updateModBanner(); }, () => {}));
   modWatchUnsubs.push(onSnapshot(doc(db, "banned", currentUser.uid), sn => { myBan = sn.exists() ? sn.data() : null; updateModBanner(); }, () => {}));
   modWatchUnsubs.push(onSnapshot(doc(db, "timeouts", currentUser.uid), sn => {
     const d = sn.exists() ? sn.data() : null;
@@ -3849,7 +3870,7 @@ function startModWatch() {
 }
 function stopModWatch() {
   modWatchUnsubs.forEach(u => u()); modWatchUnsubs = []; clearInterval(modBannerTimer);
-  raidState = null; myTimeoutUntil = 0; myTimeoutReason = ""; myBan = null; updateModBanner();
+  raidState = null; myTimeoutUntil = 0; myTimeoutReason = ""; myBan = null; myAppeal = null; updateModBanner();
 }
 function gateWrite(ref) {
   const p = ref && ref.path;
@@ -4968,7 +4989,7 @@ function resetUserMeta() {
 }
 
 // Admin panel (every action is also enforced by your Firestore rules, so hiding the button is only cosmetic)
-const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["timeouts", "Timeouts"], ["raid", "🚨 Raid"], ["verified", "Verified"], ["frames", "Frames"], ["themes", "Themes"], ["mods", "Moderators"]];
+const ADM_TABS = [["overview", "Overview"], ["reports", "Reports"], ["users", "Users"], ["groups", "Groups"], ["banned", "Banned"], ["timeouts", "Timeouts"], ["appeals", "Appeals"], ["raid", "🚨 Raid"], ["verified", "Verified"], ["frames", "Frames"], ["themes", "Themes"], ["mods", "Moderators"]];
 let admSeq = 0;
 function openMod(tab) {
   if (!isAdmin) return;
@@ -4988,7 +5009,7 @@ async function admShow(tab) {
   body.innerHTML = "<p>Loading…</p>";
   try {
     const out = document.createElement("div");
-    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, timeouts: admTimeouts, raid: admRaid, verified: admVerified, frames: admFrames, themes: admThemes, mods: admMods }[tab])(out);
+    await ({ overview: admOverview, reports: admReports, users: admUsers, groups: admGroups, banned: admBanned, timeouts: admTimeouts, appeals: admAppeals, raid: admRaid, verified: admVerified, frames: admFrames, themes: admThemes, mods: admMods }[tab])(out);
     if (seq !== admSeq) return; // user clicked another tab meanwhile
     body.innerHTML = ""; body.appendChild(out);
   } catch (e) { if (seq === admSeq) body.innerHTML = "<p>Couldn't load this tab. " + esc(e.message || "") + "</p>"; }
@@ -5011,6 +5032,7 @@ async function admOverview(out) {
     ["Groups", collection(db, "groups"), "groups"],
     ["Open reports", collection(db, "reports"), "reports"],
     ["Banned", collection(db, "banned"), "banned"],
+    ["Open appeals", query(collection(db, "appeals"), where("status", "==", "open")), "appeals"],
     ["Timed out", query(collection(db, "timeouts"), where("until", ">", Timestamp.now())), "timeouts"],
     ["Verified", collection(db, "verified"), "verified"],
     ["Frames", collection(db, "frames"), "frames"],
@@ -5310,6 +5332,28 @@ async function admList(out, coll, emptyMsg) {
   await load();
 }
 const admTimeouts = out => admList(out, "timeouts", "Nobody is timed out.");
+async function admAppeals(out) {
+  const sn = await getDocs(query(collection(db, "appeals"), orderBy("timestamp", "desc"), limit(50)));
+  if (sn.empty) { out.innerHTML = "<p>No appeals.</p>"; return; }
+  sn.docs.forEach(d => {
+    const a = d.data(), item = document.createElement("div"); item.className = "mod-item"; item.style.display = "block";
+    const when = a.timestamp && a.timestamp.toDate ? a.timestamp.toDate().toLocaleString() : "";
+    item.innerHTML = `<div><strong>${esc(a.name || d.id)}</strong><span class="adm-tag">${a.kind === "ban" ? "ban" : "timeout"} appeal</span>${a.status === "denied" ? " <small>(denied)</small>" : ""}<div style="font-size:13px;margin:4px 0;">“${esc(a.text)}”</div><small>${esc(when)}</small></div><div class="mod-actions" style="margin-top:6px;"></div>`;
+    const acts = item.querySelector(".mod-actions");
+    admBtn(acts, "View profile", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(d.id); });
+    if (a.status !== "denied") {
+      admBtn(acts, a.kind === "ban" ? "Accept: unban" : "Accept: end timeout", "", async () => {
+        await deleteDoc(doc(db, a.kind === "ban" ? "banned" : "timeouts", d.id)); await deleteDoc(d.ref); item.remove(); toast("Appeal accepted");
+      });
+      admBtn(acts, "Deny", "btn-danger", async () => {
+        const reply = prompt("Reply to them (optional, they will see it):", ""); if (reply === null) return;
+        await updateDoc(d.ref, { status: "denied", reply: reply.trim().slice(0, 300), by: currentUser.uid }); admShow("appeals");
+      });
+    }
+    admBtn(acts, "Dismiss", "", async () => { await deleteDoc(d.ref); item.remove(); });
+    out.appendChild(item);
+  });
+}
 const admBanned = out => admList(out, "banned", "Nobody is banned.");
 const admVerified = out => admList(out, "verified", "Nobody is verified yet.");
 // frame images are squared to 256x256 PNG (keeps transparency); the picture sits in the middle ~80%
