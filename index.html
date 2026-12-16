@@ -1941,7 +1941,7 @@ async function notifyMentions(text, postOrCommentId, groupId) {
 const REACTIONS = ["❤️","👍","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
 let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
-let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null;
+let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null, myBan = null, deletingAccount = false;
 // Profile frames: moderators assign one per person; stored in frames/{uid} = { frame: key }
 const FRAMES = new Map();     // frame design id -> { name, img }  (frameTypes collection, made in the admin panel)
 const userFrames = new Map(); // uid -> frame design id            (frames collection)
@@ -3021,7 +3021,7 @@ async function openUserProfile(authorId) {
       bBtn.textContent = isBan ? "Unban" : "Ban";
       bBtn.onclick = async () => {
         if (isBan) { await deleteDoc(doc(db, "banned", authorId)); toast("Unbanned"); }
-        else if (confirm(`Ban ${name}? They won't be able to post, comment or message.`)) { await setDoc(doc(db, "banned", authorId), { timestamp: serverTimestamp() }); toast("Banned"); }
+        else if (await banUser(authorId, name)) { toast("Banned"); }
         openUserProfile(authorId);
       };
     }
@@ -3825,6 +3825,7 @@ function raidActive() { return !!(raidState && raidState.on && (!raidState.until
 function isNewAcct() { try { return Date.now() - new Date(currentUser.metadata.creationTime).getTime() < 7 * 864e5; } catch (e) { return true; } }
 function muteReason() {
   if (isAdmin || !currentUser) return "";
+  if (myBan) return "🚫 You're banned from posting, commenting and messaging." + (myBan.reason ? " Reason: " + myBan.reason : "");
   if (raidActive() && (raidState.scope !== "new" || isNewAcct())) return "🚨 Raid mode is on: posting, commenting and messaging are paused for now. You can still read everything.";
   if (myTimeoutUntil > Date.now()) return "⏱ You're timed out until " + new Date(myTimeoutUntil).toLocaleString() + "." + (myTimeoutReason ? " Reason: " + myTimeoutReason : "");
   return "";
@@ -3839,6 +3840,7 @@ function updateModBanner() {
 function startModWatch() {
   stopModWatch();
   modWatchUnsubs.push(onSnapshot(doc(db, "settings", "raid"), sn => { raidState = sn.exists() ? sn.data() : null; updateModBanner(); }, () => {}));
+  modWatchUnsubs.push(onSnapshot(doc(db, "banned", currentUser.uid), sn => { myBan = sn.exists() ? sn.data() : null; updateModBanner(); }, () => {}));
   modWatchUnsubs.push(onSnapshot(doc(db, "timeouts", currentUser.uid), sn => {
     const d = sn.exists() ? sn.data() : null;
     myTimeoutUntil = d && d.until ? d.until.toMillis() : 0; myTimeoutReason = (d && d.reason) || ""; updateModBanner();
@@ -3847,7 +3849,7 @@ function startModWatch() {
 }
 function stopModWatch() {
   modWatchUnsubs.forEach(u => u()); modWatchUnsubs = []; clearInterval(modBannerTimer);
-  raidState = null; myTimeoutUntil = 0; myTimeoutReason = ""; updateModBanner();
+  raidState = null; myTimeoutUntil = 0; myTimeoutReason = ""; myBan = null; updateModBanner();
 }
 function gateWrite(ref) {
   const p = ref && ref.path;
@@ -3855,7 +3857,9 @@ function gateWrite(ref) {
   const why = muteReason();
   if (why) { toast(why); throw new Error(why); }
 }
-async function setDoc(ref, data, opts) { gateWrite(ref); return opts ? fbSetDoc(ref, data, opts) : fbSetDoc(ref, data); }
+async function setDoc(ref, data, opts) {
+  if (deletingAccount && ref && /^users\/[^/]+$/.test(ref.path)) return; // don't let a background write bring a deleting profile back
+  gateWrite(ref); return opts ? fbSetDoc(ref, data, opts) : fbSetDoc(ref, data); }
 async function addDoc(ref, data) { // same as Firestore addDoc, plus a push for every notification written
   gateWrite(ref);
   const r = await fbAddDoc(ref, data);
@@ -5044,8 +5048,8 @@ async function admReports(out) {
     if (uid !== currentUser.uid && !modIds.has(uid)) {
       admBtn(acts, "⏱ Timeout", "", async () => { if (await toggleTimeout(uid, name, false)) { await clear(); item.remove(); } });
       admBtn(acts, "Ban", "btn-danger", async () => {
-        if (!confirm(`Ban ${name}? They won't be able to post, comment or message.`)) return;
-        await setDoc(doc(db, "banned", uid), { timestamp: serverTimestamp() }); await clear(); item.remove(); toast("Banned");
+        if (!(await banUser(uid, name))) return;
+        await clear(); item.remove(); toast("Banned");
       });
     }
     admBtn(acts, "Dismiss", "", async () => { await clear(); item.remove(); });
@@ -5068,8 +5072,8 @@ async function admReports(out) {
       });
       admBtn(acts, "Ban author", "btn-danger", async () => {
         if (p.authorId === currentUser.uid) return toast("You can't ban yourself");
-        if (!confirm(`Ban ${p.authorName}? They won't be able to post, comment or message.`)) return;
-        await setDoc(doc(db, "banned", p.authorId), { timestamp: serverTimestamp() }); toast("Banned");
+        if (!(await banUser(p.authorId, p.authorName))) return;
+        toast("Banned");
       });
       admBtn(acts, "View author", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(p.authorId); });
     }
@@ -5088,6 +5092,58 @@ async function reportUser(id, name) {
     await fbSetDoc(doc(db, "reports", "u_" + id + "_" + currentUser.uid), { userId: id, reporterId: currentUser.uid, reason: reason.trim().slice(0, 300), timestamp: serverTimestamp() });
     toast("Reported. Thanks, a moderator will take a look.");
   } catch (e) { toast("You've already reported this person."); }
+}
+// writes banned/{id} with the reason the person will see; returns false if the moderator cancelled
+async function banUser(id, name, reason) {
+  if (reason === undefined) {
+    const r = prompt(`Ban ${name}. Why? They will see this message (optional).`, "");
+    if (r === null) return false; reason = r.trim();
+  }
+  await setDoc(doc(db, "banned", id), { timestamp: serverTimestamp(), by: currentUser.uid, reason: reason.slice(0, 300) });
+  return true;
+}
+const delRefs = async refs => { for (let i = 0; i < refs.length; i += 100) { const b = writeBatch(db); refs.slice(i, i + 100).forEach(r => b.delete(r)); await b.commit(); } };
+// removes everything of a person's we are allowed to remove. Each step is separate, so one failure doesn't stop the rest.
+async function wipeUserData(uid, asAdmin) {
+  const step = async fn => { try { await fn(); } catch (e) { console.warn("account cleanup step failed:", e); } };
+  await step(async () => {
+    const sn = await getDocs(query(collection(db, "posts"), where("authorId", "==", uid)));
+    sn.docs.forEach(d => dropVideo(d.data().video)); await delRefs(sn.docs.map(d => d.ref));
+    sn.docs.forEach(d => document.querySelectorAll(`#post-${d.id}`).forEach(el => el.remove()));
+  });
+  await step(async () => {
+    const gs = await getDocs(collection(db, "users", uid, "groups"));
+    for (const g of gs.docs) {
+      await step(async () => { const ps = await getDocs(query(collection(db, "gposts"), where("groupId", "==", g.id), where("authorId", "==", uid))); await delRefs(ps.docs.map(d => d.ref)); });
+      await step(() => deleteDoc(doc(db, "groups", g.id, "members", uid)));
+      await step(() => deleteDoc(g.ref));
+    }
+  });
+  await step(async () => {
+    const fl = await getDocs(collection(db, "users", uid, "following"));
+    await delRefs(fl.docs.map(d => doc(db, "users", d.id, "followers", uid)));
+    await delRefs(fl.docs.map(d => d.ref));
+  });
+  await step(async () => {
+    const fr = await getDocs(collection(db, "users", uid, "followers"));
+    if (asAdmin) await delRefs(fr.docs.map(d => doc(db, "users", d.id, "following", uid)));
+    await delRefs(fr.docs.map(d => d.ref));
+  });
+  if (!asAdmin) for (const sub of ["blocked", "muted", "scheduled", "bookmarks"]) {
+    await step(async () => { const sn = await getDocs(collection(db, "users", uid, sub)); await delRefs(sn.docs.map(d => d.ref)); });
+  }
+  await step(() => deleteDoc(doc(db, "frames", uid)));
+  if (asAdmin) { await step(() => deleteDoc(doc(db, "frameGrants", uid))); await step(() => deleteDoc(doc(db, "verified", uid))); }
+  await deleteDoc(doc(db, "users", uid));
+}
+// moderator: remove an account's profile, posts, follows, group memberships and frames, and ban it with a note
+async function adminDeleteAccount(id, name) {
+  if (id === currentUser.uid || modIds.has(id)) return toast("You can't delete a moderator or yourself.");
+  if (!confirm(`Delete ${name}'s account? Their profile, posts, follows and group memberships will be removed for good.`)) return;
+  if (prompt("Type DELETE to confirm") !== "DELETE") return;
+  await banUser(id, name, "This account was deleted by a moderator.");
+  await wipeUserData(id, true);
+  toast(`${name}'s account was deleted`);
 }
 function parseDuration(str) {
   const m = String(str || "").trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(m|h|d|w)[a-z]*$/);
@@ -5143,11 +5199,11 @@ async function admRaid(out) {
 }
 async function admUserRow(id, u) {
   const row = document.createElement("div"); row.className = "mod-item";
-  let banned = false, tUntil = 0;
-  try { banned = (await getDoc(doc(db, "banned", id))).exists(); } catch (e) {}
+  let banned = false, tUntil = 0, banReason = "";
+  try { const bs = await getDoc(doc(db, "banned", id)); banned = bs.exists(); banReason = bs.exists() ? (bs.data().reason || "") : ""; } catch (e) {}
   try { const ts = await getDoc(doc(db, "timeouts", id)); if (ts.exists() && ts.data().until) tUntil = ts.data().until.toMillis(); } catch (e) {}
   const name = u ? (u.displayName || "(no name)") : "(deleted account)";
-  row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(avatarSrc(u && u.photoURL, name))}" alt="">${frameOv(id)}</span><div><strong>${esc(name)}${vbadge(id)}</strong><small>${u && u.handle ? "@" + esc(u.handle) : esc(id)}${u && u.joined && u.joined.toDate ? " · joined " + esc(u.joined.toDate().toLocaleDateString()) : ""}${tUntil > Date.now() ? " · ⏱ timed out until " + esc(new Date(tUntil).toLocaleString()) : ""}</small></div></div><div class="mod-actions"></div>`;
+  row.innerHTML = `<div class="adm-who"><span class="fw"><img class="profile-pic" src="${esc(avatarSrc(u && u.photoURL, name))}" alt="">${frameOv(id)}</span><div><strong>${esc(name)}${vbadge(id)}</strong><small>${u && u.handle ? "@" + esc(u.handle) : esc(id)}${u && u.joined && u.joined.toDate ? " · joined " + esc(u.joined.toDate().toLocaleDateString()) : ""}${banned ? " · 🚫 banned" + (banReason ? ": " + esc(banReason) : "") : ""}${tUntil > Date.now() ? " · ⏱ timed out until " + esc(new Date(tUntil).toLocaleString()) : ""}</small></div></div><div class="mod-actions"></div>`;
   const acts = row.querySelector(".mod-actions");
   if (u) admBtn(acts, "View", "", async () => { document.getElementById("modModal").classList.remove("open"); openUserProfile(id); });
   const frameLabel = () => frameOf(id) ? "🖼 " + frameOf(id).name : "🖼 Frame";
@@ -5182,12 +5238,13 @@ async function admUserRow(id, u) {
         tUntil = on ? Date.now() + 1 : 0; tb.textContent = on ? "End timeout" : "⏱ Timeout";
       });
       admBtn(acts, "🧹 Delete posts", "btn-danger", () => purgePosts(id, name));
+      admBtn(acts, "🗑 Delete account", "btn-danger", async () => { await adminDeleteAccount(id, name); row.remove(); });
     }
     const bb = admBtn(acts, banned ? "Unban" : "Ban", "btn-danger", async () => {
       if (banned) { await deleteDoc(doc(db, "banned", id)); banned = false; toast("Unbanned"); }
       else {
-        if (!confirm(`Ban ${name}? They won't be able to post, comment or message.`)) return;
-        await setDoc(doc(db, "banned", id), { timestamp: serverTimestamp() }); banned = true; toast("Banned");
+        if (!(await banUser(id, name))) return;
+        banned = true; toast("Banned");
       }
       bb.textContent = banned ? "Unban" : "Ban";
     });
@@ -5593,30 +5650,30 @@ document.getElementById("modBtn").onclick = () => openMod("reports");
 // Delete my account
 async function deleteMyAccount() {
   if (!currentUser) return;
+  const usesPw = currentUser.providerData.some(p => p.providerId === "password");
+  // Google sign-in is a popup, and browsers only allow popups right after a click, so it has to come before any confirm box
+  if (!usesPw) {
+    try { await reauthenticateWithPopup(currentUser, googleProvider); }
+    catch (e) { return toast(e.code === "auth/popup-blocked" ? "Your browser blocked the sign-in popup. Allow popups for this site and try again." : "Couldn't confirm it's you: " + (e.message || e.code)); }
+  }
   if (!confirm("Delete your account? This permanently removes your profile and posts.")) return;
   if (prompt("Type DELETE to confirm") !== "DELETE") return;
   try {
-    if (currentUser.providerData.some(p => p.providerId === "password")) {
+    if (usesPw) {
       const pw = prompt("Enter your password to confirm:");
       if (!pw) return;
       await reauthenticateWithCredential(currentUser, EmailAuthProvider.credential(currentUser.email, pw));
-    } else {
-      await reauthenticateWithPopup(currentUser, googleProvider);
     }
     const uid = currentUser.uid;
-    const mine = await getDocs(query(collection(db, "posts"), where("authorId", "==", uid)));
-    await Promise.all(mine.docs.map(d => deleteDoc(d.ref)));
-    mine.docs.forEach(d => { dropVideo(d.data().video); });
-    for (const sub of ["followers", "following", "blocked", "muted", "scheduled", "bookmarks"]) {
-      const sn = await getDocs(collection(db, "users", uid, sub));
-      await Promise.all(sn.docs.map(d => deleteDoc(d.ref)));
-    }
-    await deleteDoc(doc(db, "users", uid));
+    deletingAccount = true;
+    await wipeUserData(uid, false);
     await deleteUser(currentUser);
+    deletingAccount = false;
     document.querySelectorAll(".modal-overlay.open").forEach(closeOverlay);
     toast("Your account was deleted.");
   } catch (err) {
-    toast("Couldn't delete account: " + (/credential|password/.test(err.code || "") ? "wrong password." : err.message));
+    deletingAccount = false;
+    toast("Couldn't delete account: " + (/wrong-password|invalid-credential/.test(err.code || "") ? "wrong password." : err.code === "auth/requires-recent-login" ? "please sign out, sign back in and try again." : (err.message || err.code)));
   }
 }
 document.getElementById("deleteAccountBtn").onclick = deleteMyAccount;
