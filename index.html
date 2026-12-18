@@ -170,7 +170,8 @@ textarea{ min-height:70px; margin-bottom:8px; }
 .comment-author { font-weight: bold; cursor: pointer; }
 .comment-author:hover { text-decoration: underline; }
 .comment-input-wrap { display: flex; gap: 6px; margin-top: 4px; }
-.comment-input-wrap input { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
+.comment-input-wrap input { padding: 6px 10px; font-size: 12px; border-radius: 8px; flex: 1 1 auto; min-width: 0; }
+.comment-input-wrap .btn { flex: 0 0 auto; white-space: nowrap; }
 .comment-delete-btn { position: absolute; right: 6px; top: 6px; font-size: 10px; padding: 2px 6px; }
 .comment-thread { display: flex; flex-direction: column; gap: 6px; }
 .comment-replies { display: flex; flex-direction: column; gap: 6px; margin-left: 14px; padding-left: 8px; border-left: 2px solid rgba(128,128,128,.3); }
@@ -1163,7 +1164,7 @@ body.dark .eg-body label{ color:#ccc; }
       <span class="notif-badge" id="notifBadge">0</span>
     </button>
     <button class="btn" id="dmTabBtn" style="display:none;">💬 DMs <span class="notif-badge" id="dmBadge">0</span></button>
-    <button class="btn primary" id="openAuthModalBtn">Sign In / Register</button>
+    <button class="btn primary" id="openAuthModalBtn" style="display:none;">Sign In / Register</button>
     <button class="btn" id="searchBtn" title="Search" aria-label="Search">🔍</button>
   </div>
 </header>
@@ -1229,7 +1230,7 @@ body.dark .eg-body label{ color:#ccc; }
         <button type="button" class="btn btn-sm" id="schedBtn" aria-label="Schedule this post">🕐 Schedule</button>
         <button type="button" class="btn btn-sm" id="schedListBtn" style="display:none;">📅 Scheduled (0)</button>
         <input type="file" id="imgInput" accept="image/*" hidden>
-        <input type="file" id="vidInput" accept="video/mp4,video/webm,video/quicktime" hidden>
+        <input type="file" id="vidInput" accept="video/*" hidden>
         <span class="composer-spacer"></span>
         <span class="counter" id="postCounter">0/2000</span>
         <button class="btn primary" id="postBtn">Post</button>
@@ -1682,7 +1683,8 @@ body.dark .eg-body label{ color:#ccc; }
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
 import { 
-  getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, updateProfile,
+  getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver,
+  GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, updateProfile,
   signInWithEmailAndPassword, createUserWithEmailAndPassword 
 } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 import { 
@@ -1702,7 +1704,15 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
+// Keep people signed in across refreshes and restarts. Tries IndexedDB first, then localStorage, then the tab's session,
+// so browsers that block one of them (some in-app and private browsers) still keep the login as long as they can.
+let auth;
+try {
+  auth = initializeAuth(app, {
+    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence],
+    popupRedirectResolver: browserPopupRedirectResolver
+  });
+} catch (e) { auth = getAuth(app); }
 const db = getFirestore(app);
 const storage = getStorage(app);
 const googleProvider = new GoogleAuthProvider();
@@ -2035,6 +2045,8 @@ async function openFrameMenu(uid, name, pic, onDone) {
   document.body.appendChild(wrap);
 }
 const safeImg = u => (typeof u === "string" && u.startsWith("data:image/")) ? u : "";
+const playableVideo = u => u.startsWith("https://res.cloudinary.com/") && u.includes("/video/upload/") && !u.includes("/video/upload/f_")
+  ? u.replace("/video/upload/", "/video/upload/f_mp4,vc_h264,ac_aac/") : u;
 const safeVideo = u => (typeof u === "string" && (u.startsWith("https://res.cloudinary.com/") || u.startsWith("https://firebasestorage.googleapis.com/"))) ? u : "";
 const needLogin = () => document.getElementById("authModal").classList.add("open");
 const saveLabel = id => bookmarkIds.has(id) ? "✅ Saved" : "🔖 Save";
@@ -2287,7 +2299,7 @@ function createPostCard(post) {
     ${post.wrapped ? wrappedCardHtml(post.wrapped) : ""}
     ${rp ? `<div class="repost-box" data-pid="${esc(rp.id || "")}" style="${rp.fromGroup ? "" : "cursor:pointer;"}"><strong>${esc(rp.authorName)}</strong><div>${renderMentions(rp.text)}</div>${rp.wrapped ? wrappedCardHtml(rp.wrapped) : ""}</div>` : ""}
     ${img ? `<img class="post-img" src="${img}" alt="Image attached to post" loading="lazy" decoding="async">` : ""}
-    ${vid ? `<video class="post-video" src="${esc(vid)}" controls preload="metadata" playsinline></video>` : ""}
+    ${vid ? `<video class="post-video" src="${esc(playableVideo(vid))}" data-orig="${esc(vid)}" onerror="if(this.dataset.orig&&this.src!==this.dataset.orig){this.src=this.dataset.orig}" controls preload="metadata" playsinline></video>` : ""}
     ${post.poll ? `<div class="poll"></div>` : ""}
     ${post.linkPreview ? linkPreviewHtml(post.linkPreview) : ""}
     <div class="post-actions">
@@ -4176,15 +4188,18 @@ document.getElementById("vidInput").onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = "";
   if (!f) return;
-  if (!/^video\/(mp4|webm|quicktime)$/.test(f.type)) return toast("Use an MP4, WebM or MOV video.");
+  if (f.type && !/^video\//.test(f.type)) return toast("Please choose a video file.");
   if (f.size > MAX_VIDEO_MB * 1024 * 1024) return toast(`That video is over ${MAX_VIDEO_MB} MB.`);
   const url = URL.createObjectURL(f);
+  // Some phones record formats (like HEVC) that the browser can't read here. Don't block those: Cloudinary converts
+  // them when they play, and the length is checked again right after the upload.
   try {
     const dur = await new Promise((res, rej) => {
       const v = document.createElement("video");
       v.preload = "metadata";
       v.onloadedmetadata = () => res(v.duration);
-      v.onerror = () => rej(new Error("Your browser can't play that video."));
+      v.onerror = () => res(NaN);
+      setTimeout(() => res(NaN), 8000);
       v.src = url;
     });
     if (isFinite(dur) && dur > MAX_VIDEO_SEC + 0.5) { URL.revokeObjectURL(url); return toast(`Videos can be up to ${MAX_VIDEO_SEC} seconds.`); }
@@ -4244,6 +4259,7 @@ postBtnEl.onclick = async () => {
     if (pendingVideo) {
       const f = pendingVideo.file;
       const up = await uploadVideoToCloudinary(f, frac => { postBtnEl.textContent = `Uploading ${Math.round(100 * frac)}%`; });
+      if (up.duration && up.duration > MAX_VIDEO_SEC + 0.5) throw new Error(`Videos can be up to ${MAX_VIDEO_SEC} seconds.`);
       videoData = { url: up.secure_url, path: up.public_id || "", type: f.type, provider: "cloudinary" };
     }
     const data = {
@@ -4344,7 +4360,7 @@ postTextEl.addEventListener("input", () => {
   }, 700);
 });
 
-// ---- Scheduled posts (published from this app while it is open, if the app is closed, it will not publish.) ----
+// ---- Scheduled posts (published by the server job in .github/workflows/publish-scheduled.yml every 5 minutes; this app also publishes them if it happens to be open) ----
 const syncPostLabel = () => { postBtnEl.textContent = schedOpen ? "Schedule" : "Post"; };
 const toLocalInput = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 document.getElementById("schedBtn").onclick = () => {
