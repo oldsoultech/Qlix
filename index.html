@@ -177,6 +177,8 @@ textarea{ min-height:70px; margin-bottom:8px; }
 .comment-replies.flat { margin-left: 0; }
 .comment-reply-btn { background: none; border: 0; padding: 0; margin-top: 2px; font-size: 11px; font-weight: bold; opacity: .7; cursor: pointer; color: inherit; align-self: flex-start; }
 .comment-reply-btn:hover { opacity: 1; text-decoration: underline; }
+@keyframes cmtFlash { 0%,60% { box-shadow: 0 0 0 3px #547538; background: rgba(84,117,56,.28); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.comment-item.comment-flash { animation: cmtFlash 2.6s ease-out; }
 .reply-input-wrap { margin: 0 0 0 14px; }
 .reply-input-wrap input { flex: 1; min-width: 0; }
 
@@ -1453,6 +1455,12 @@ body.dark .eg-body label{ color:#ccc; }
       <button class="btn btn-sm" id="openFrameLib" style="align-self:flex-start;">🖼 Open frame library</button>
     </div>
     <div class="set-sec">
+      <h4>Notification sound</h4>
+      <label class="set-row"><span>Play a sound for new notifications and messages</span><input type="checkbox" id="notifSoundToggle" style="width:auto;"></label>
+      <p style="font-size:12px; opacity:.75; margin:0;">Off by default. Plays a short chime while Qlix is open. This setting is saved on this device only.</p>
+      <button class="btn btn-sm" id="notifSoundTest" style="align-self:flex-start;">🔊 Test sound</button>
+    </div>
+    <div class="set-sec">
       <h4>Muted users</h4>
       <p style="font-size:12px; opacity:.75; margin:0;">Muted people's posts and comments are hidden from your feeds. They aren't told, and they can still message you.</p>
       <div id="mutedList"></div>
@@ -1780,12 +1788,12 @@ function toast(msg) {
   setTimeout(() => t.remove(), 3000);
 }
 const extractTags = t => [...new Set((t.match(/#([a-zA-Z0-9_]+)/g) || []).map(x => x.slice(1).toLowerCase()))];
-async function notify(recipientId, type, snippet, postId, groupId) {
+async function notify(recipientId, type, snippet, postId, groupId, commentId) {
   if (!currentUser || !recipientId || recipientId === currentUser.uid) return;
   try {
     await addDoc(collection(db, "notifications"), {
       recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
-      type, snippet: snippet || "", postId: postId || null, ...(groupId ? { groupId } : {}), timestamp: serverTimestamp(), read: false
+      type, snippet: snippet || "", postId: postId || null, ...(groupId ? { groupId } : {}), ...(commentId ? { commentId } : {}), timestamp: serverTimestamp(), read: false
     });
     return true;
   } catch (e) { return false; /* blocked or offline: ignore */ }
@@ -1909,7 +1917,7 @@ function bindMentionLinks(container) {
   });
 }
 
-async function notifyMentions(text, postOrCommentId, groupId) {
+async function notifyMentions(text, postOrCommentId, groupId, commentId) {
   if (!text || !currentUser) return;
   const matches = text.match(/@([a-zA-Z0-9_]+)/g);
   if (!matches) return;
@@ -1929,6 +1937,7 @@ async function notifyMentions(text, postOrCommentId, groupId) {
           snippet: text,
           postId: postOrCommentId,
           ...(groupId ? { groupId } : {}),
+          ...(commentId ? { commentId } : {}),
           timestamp: serverTimestamp(),
           read: false
         });
@@ -2513,10 +2522,10 @@ function createPostCard(post) {
         timestamp: serverTimestamp()
       };
       if (parent) data.parentId = parent.id;
-      await addDoc(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), data);
-      notifyMentions(text, post.id, post.groupId);
-      notify(post.authorId, "reply", text, post.id, post.groupId);
-      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text, post.id, post.groupId);
+      const cref = await addDoc(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), data);
+      notifyMentions(text, post.id, post.groupId, cref.id);
+      notify(post.authorId, "reply", text, post.id, post.groupId, cref.id);
+      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text, post.id, post.groupId, cref.id);
     } catch (e) { toast("Couldn't send comment."); }
   };
   if (currentUser) {
@@ -2553,6 +2562,7 @@ function createPostCard(post) {
       const cDiv = document.createElement("div");
       cDiv.className = "comment-item";
       cDiv.dataset.author = c.authorId;
+      cDiv.dataset.cid = c.id;
       if (blockedIds.has(c.authorId) || mutedIds.has(c.authorId)) thread.style.display = "none";
       cDiv.innerHTML = c.deleted ? `
         <div class="comment-content"><div class="comment-text" style="opacity:.6; font-style:italic;">[comment deleted]</div></div>
@@ -3273,6 +3283,22 @@ document.getElementById("sendDmBtn").onclick = async () => {
   }
 };
 
+// Scroll to a comment and flash it. The post (and its live comment list) may still be loading, so keep looking for a few seconds.
+function jumpToComment(cid) {
+  const safe = (window.CSS && CSS.escape) ? CSS.escape(cid) : cid;
+  let tries = 0;
+  const t = setInterval(() => {
+    const all = document.querySelectorAll(`.comment-item[data-cid="${safe}"]`);
+    // prefer the copy inside an open pop-up (thread view), else the last one on the page
+    const el = [...all].reverse().find(x => x.closest(".modal-overlay.open")) || all[all.length - 1];
+    if (el) {
+      clearInterval(t);
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.remove("comment-flash"); void el.offsetWidth; el.classList.add("comment-flash");
+    } else if (++tries > 40) clearInterval(t);
+  }, 150);
+}
+
 // Open Notifications Drawer
 function openNotificationsDrawer() {
   if (!currentUser) return;
@@ -3333,6 +3359,16 @@ function openNotificationsDrawer() {
         } else if ((n.type === "collab" || n.type === "collab_ok") && n.postId) {
           document.getElementById("dmDrawer").classList.remove("open");
           location.hash = "#post-" + n.postId;
+        } else if (n.commentId && n.postId && (n.type === "reply" || n.type === "creply" || n.type === "mention")) {
+          document.getElementById("dmDrawer").classList.remove("open");
+          if (n.groupId) {
+            openGroup(n.groupId);
+          } else if (location.hash === "#post-" + n.postId) {
+            openThread(n.postId);
+          } else {
+            location.hash = "#post-" + n.postId;
+          }
+          jumpToComment(n.commentId);
         } else if (n.postId) {
           document.getElementById("dmDrawer").classList.remove("open");
           const targetPost = document.getElementById(`post-${n.postId}`);
@@ -3918,6 +3954,51 @@ async function showLocalNotif(title, body, tag) {
   } catch (e) {}
   try { new Notification(title, opts); } catch (e) {}
 }
+// Optional chime for new notifications (off unless the person turns it on in Settings; saved per device)
+const notifSoundOn = () => { try { return localStorage.getItem("qlixNotifSound") === "1"; } catch { return false; } };
+let notifAudioCtx = null, lastChime = 0;
+function getAudioCtx() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!notifAudioCtx) notifAudioCtx = new AC();
+    if (notifAudioCtx.state === "suspended") notifAudioCtx.resume().catch(() => {});
+    return notifAudioCtx;
+  } catch (e) { return null; }
+}
+function playNotifSound(force) {
+  if (!force && !notifSoundOn()) return;
+  const now = Date.now();
+  if (!force && now - lastChime < 1500) return; // a burst of notifications = one chime
+  lastChime = now;
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  try {
+    const t0 = ctx.currentTime;
+    [[880, 0], [1318.5, 0.12]].forEach(([f, d]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.18, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.35);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t0 + d); o.stop(t0 + d + 0.4);
+    });
+  } catch (e) {}
+}
+// browsers only allow sound after a tap/click, so wake the audio engine on the first one
+document.addEventListener("pointerdown", () => { if (notifSoundOn()) getAudioCtx(); }, { once: true });
+{
+  const tog = document.getElementById("notifSoundToggle"), tst = document.getElementById("notifSoundTest");
+  if (tog) {
+    tog.checked = notifSoundOn();
+    tog.onchange = () => {
+      try { localStorage.setItem("qlixNotifSound", tog.checked ? "1" : "0"); } catch (e) {}
+      if (tog.checked) playNotifSound(true);
+    };
+  }
+  if (tst) tst.onclick = () => playNotifSound(true);
+}
 function listenForNotifications() {
   if (!currentUser) return;
   if (badgeUnsub) badgeUnsub();
@@ -3930,6 +4011,7 @@ function listenForNotifications() {
     setBadge("notifBadge", snapshot.size - dms);
     setBadge("dmBadge", dms);
     updateAppBadge(snapshot.size);
+    if (!notifFirst && notifSoundOn() && snapshot.docChanges().some(c => c.type === "added" && !blockedIds.has(c.doc.data().senderId))) playNotifSound();
     if (!notifFirst && !pushActive && (tauriApp || ("Notification" in window && Notification.permission === "granted")) && document.hidden) {
       snapshot.docChanges().filter(c => c.type === "added").forEach(c => {
         const n = c.doc.data();
