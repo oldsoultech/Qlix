@@ -1737,7 +1737,7 @@ const EMBED_PARAMS = new URLSearchParams(location.search);
 const EMBED = EMBED_PARAMS.get("embed");   // set when this page is shown inside someone else's website
 
 // ================================================================
-//  APP INFO  -  to release a new version, edit ONLY this block.
+//  APP INFO  -  to release a new version
 //  Settings > About reads everything from here.
 // ================================================================
 const APP_INFO = {
@@ -1968,7 +1968,7 @@ async function notifyMentions(text, postOrCommentId, groupId, commentId) {
 }
 
 // ---- Shared helpers ----
-const REACTIONS = ["❤️","👍","😂","😮","😢","🔥"];
+const REACTIONS = ["❤️","👍","👎","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
 let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
 let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null, myBan = null, myAppeal = null, deletingAccount = false;
@@ -3861,7 +3861,7 @@ document.getElementById("gcDeleteBtn").onclick = async () => {
 document.getElementById("dmTabList").onclick = openDmsDrawer;
 document.getElementById("dmTabChatClose").onclick = openDmsDrawer;
 
-// ---- Web Push (Using CloudFlare Worker which is transitiioning away from Firebase Functions in case you don't have the Blaze Plan.) ----
+// ---- Web Push (Using CloudFlare Worker which is transitiioning away from Firebase Functions until I get the blaze plan loll) ----
 const PUSH_URL = "https://qlix-push.oldsoultechy1.workers.dev"; // set after deploying the worker
 const VAPID_PUBLIC = "BC32C0F12ES61CiZQamYcNJf94TR6g0R6qY-_teiuk73EHM7B1Ax7KHcniQxUcA24TT49k1Yhqe3AK8mH1Ac5j4";               // from worker/gen-vapid.mjs
 const tauriApp = window.__TAURI__ || null; // desktop shell: native notifications instead of web push
@@ -4650,7 +4650,7 @@ document.getElementById("saveProfileBtn").onclick = async () => {
 
 // ================= Onboarding (new accounts) =================
 // New accounts are saved with onboarded:false. This doesn't apply to old accounts, only new accounts, so any accounts
-// made before this change will never see this screen.
+// made before this change will never see this screen (patched in 3.3)
 const OB_RESERVED = new Set(["admin","administrator","qlix","support","help","mod","moderator","staff","official","root","system","null","undefined"]);
 const obEl = id => document.getElementById(id);
 const obClean = v => String(v || "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
