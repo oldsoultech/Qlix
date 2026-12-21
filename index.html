@@ -1283,7 +1283,18 @@ body.dark .eg-body label{ color:#ccc; }
         <input type="password" id="signInPassword" placeholder="••••••••" required>
         <button type="submit" class="btn primary" style="background:#547538; color:white; margin-top:6px;">Sign In with Email</button>
         <a class="forgot" id="forgotPwBtn">Forgot password?</a>
+        <a class="forgot" id="lostEmailBtn" role="button" tabindex="0">Lost access to your email?</a>
       </form>
+
+      <div class="auth-form" id="recoverForm" style="display:none;">
+        <p style="font-size:12px; margin:0;">Enter the recovery code you saved and a new email.</p>
+        <input type="text" id="recHandle" placeholder="Your @handle" aria-label="Your handle" autocapitalize="none">
+        <input type="text" id="recCode" placeholder="Recovery code" aria-label="Recovery code" autocomplete="off">
+        <input type="email" id="recEmail" placeholder="New email" aria-label="New email">
+        <input type="email" id="recEmail2" placeholder="New email again" aria-label="Repeat new email">
+        <button type="button" class="btn primary" id="recGo" style="background:#547538; color:white;">Recover account</button>
+        <div id="recMsg" class="status-msg" role="status"></div>
+      </div>
 
       <form class="auth-form" id="emailSignUpForm" style="display: none;">
         <label>Display Name</label>
@@ -1479,6 +1490,12 @@ body.dark .eg-body label{ color:#ccc; }
       <p style="font-size:12px; opacity:.75; margin:0;">Add a second way to log in so you can still get in if you lose one.</p>
       <div id="acctMethods"></div>
       <div class="status-msg" id="acctMsg" role="status"></div>
+    </div>
+    <div class="set-sec" id="acctRecSec">
+      <h4>Recovery code</h4>
+      <p style="font-size:12px; opacity:.75; margin:0;">Gets you back in if you lose your email. Save it somewhere safe: anyone who has it can take over your account. Making a new one cancels the old one. Confirm it's you first.</p>
+      <button class="btn btn-sm primary" id="acctRecBtn" type="button" style="align-self:flex-start; background:#547538; color:#fff;">Create recovery code</button>
+      <input type="text" id="acctRecCode" readonly hidden aria-label="Your recovery code">
     </div>
     <div class="set-sec" id="acctReauthSec">
       <h4>Confirm it's you</h4>
@@ -1802,7 +1819,7 @@ async function notify(recipientId, type, snippet, postId, groupId, commentId) {
   if (!currentUser || !recipientId || recipientId === currentUser.uid) return;
   try {
     await addDoc(collection(db, "notifications"), {
-      recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+      recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || "User",
       type, snippet: snippet || "", postId: postId || null, ...(groupId ? { groupId } : {}), ...(commentId ? { commentId } : {}), timestamp: serverTimestamp(), read: false
     });
     return true;
@@ -1866,7 +1883,7 @@ function updateWelcomeGreeting() {
   heading.style.transform = "translateY(-6px)";
 
   setTimeout(() => {
-    const displayName = currentUser ? (currentUser.displayName || currentUser.email) : "";
+    const displayName = currentUser ? (currentUser.displayName || "User") : "";
     if (currentUser && displayName) {
       heading.textContent = greetingsLoggedIn[greetingIndex % greetingsLoggedIn.length](displayName);
     } else {
@@ -1942,7 +1959,7 @@ async function notifyMentions(text, postOrCommentId, groupId, commentId) {
         await addDoc(collection(db, "notifications"), {
           recipientId: targetUid,
           senderId: currentUser.uid,
-          senderName: currentUser.displayName || currentUser.email,
+          senderName: currentUser.displayName || "User",
           type: "mention",
           snippet: text,
           postId: postOrCommentId,
@@ -2300,7 +2317,7 @@ function createPostCard(post) {
         </div>
       </div>
     </div>
-    ${rp ? `<div class="repost-meta">🔁 ${post.text ? "Quote repost" : "Reposted"}</div>` : ""}
+    ${rp ? `<div class="repost-meta">🔁 ${post.text ? "Quote repost" : "Reposted"}${post.profileOnly ? " · profile only" : ""}</div>` : ""}
     ${collabBanner}
     <div class="post-content">${renderMentions(post.text)}</div>
     ${post.wrapped ? wrappedCardHtml(post.wrapped) : ""}
@@ -2535,7 +2552,7 @@ function createPostCard(post) {
       const userData = userSnap.exists() ? userSnap.data() : {};
       const data = {
         authorId: currentUser.uid,
-        authorName: userData.displayName || currentUser.email,
+        authorName: userData.displayName || "User",
         authorPic: userData.photoURL || currentUser.photoURL || "",
         text: text,
         timestamp: serverTimestamp()
@@ -2684,7 +2701,7 @@ async function getTrendingDocs() {
   const cutoff = Date.now() - 3 * 864e5, now = Date.now();
   const cands = sn.docs.filter(d => {
     const x = d.data();
-    return (x.timestamp?.toMillis() || 0) >= cutoff && !blockedIds.has(x.authorId) && !mutedIds.has(x.authorId);
+    return !x.profileOnly && (x.timestamp?.toMillis() || 0) >= cutoff && !blockedIds.has(x.authorId) && !mutedIds.has(x.authorId);
   }).slice(0, 40);
   const scored = await Promise.all(cands.map(async d => {
     try {
@@ -2759,10 +2776,13 @@ async function fetchFeed(reset = true) {
     if (feedMode === "all") {
       const parts = [collection(db, "posts"), orderBy("timestamp", "desc")];
       if (lastDoc) parts.push(startAfter(lastDoc));
-      const snap = await getDocs(query(...parts, limit(20)));
-      docs = snap.docs;
-      if (docs.length) lastDoc = docs[docs.length - 1];
-      paged = docs.length === 20;
+      let snap; // keep going if a whole page is profile-only reposts
+      do {
+        snap = await getDocs(query(...parts, ...(snap ? [startAfter(lastDoc)] : []), limit(20)));
+        if (snap.docs.length) lastDoc = snap.docs[snap.docs.length - 1];
+        docs = snap.docs.filter(d => !d.data().profileOnly);
+      } while (!docs.length && snap.docs.length === 20);
+      paged = snap.docs.length === 20;
     } else if (feedMode === "following") {
       const f = currentUser ? await getDocs(collection(db, "users", currentUser.uid, "following")) : { docs: [] };
       const ids = f.docs.map(d => d.id).slice(0, 30);
@@ -2793,7 +2813,8 @@ async function fetchFeed(reset = true) {
     return;
   }
   if (reset) { feedEl.innerHTML = ""; pruneLive(); }
-  const posts = docs.map(d => ({ id: d.id, ...d.data() }));
+  const posts = docs.map(d => ({ id: d.id, ...d.data() }))
+    .filter(p => feedMode === "saved" || !p.profileOnly);
   if (feedMode !== "all" && feedMode !== "trending") posts.sort((a, b) => (b.timestamp?.toMillis() || 0) - (a.timestamp?.toMillis() || 0));
   if (reset && feedMode === "all" && posts[0]) newestId = posts[0].id;
   if (reset && !posts.length) {
@@ -3283,7 +3304,7 @@ document.getElementById("sendDmBtn").onclick = async () => {
     await addDoc(collection(db, "direct_messages"), {
       participants: [currentUser.uid, activeChatUserId],
       senderId: currentUser.uid,
-      senderName: currentUser.displayName || currentUser.email,
+      senderName: currentUser.displayName || "User",
       text: text,
       read: false,
       timestamp: serverTimestamp()
@@ -3291,7 +3312,7 @@ document.getElementById("sendDmBtn").onclick = async () => {
     await addDoc(collection(db, "notifications"), {
       recipientId: activeChatUserId,
       senderId: currentUser.uid,
-      senderName: currentUser.displayName || currentUser.email,
+      senderName: currentUser.displayName || "User",
       type: "dm",
       snippet: text,
       timestamp: serverTimestamp(),
@@ -3520,7 +3541,7 @@ async function notifyChat(recipientId, type, snippet, chatId) {
   if (!currentUser || !recipientId || recipientId === currentUser.uid) return;
   try {
     await addDoc(collection(db, "notifications"), {
-      recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || currentUser.email,
+      recipientId, senderId: currentUser.uid, senderName: currentUser.displayName || "User",
       type, snippet: snippet || "", chatId, timestamp: serverTimestamp(), read: false
     });
   } catch (e) { /* blocked or offline: ignore */ }
@@ -3591,7 +3612,7 @@ async function sendGroupChatMessage() {
   const text = input.value.trim().slice(0, 1000);
   if (!text || !g || !currentUser) return;
   input.value = "";
-  const name = currentUser.displayName || currentUser.email;
+  const name = currentUser.displayName || "User";
   try {
     await addDoc(collection(db, "gchats", g.id, "messages"), {
       senderId: currentUser.uid, senderName: name, text, timestamp: serverTimestamp()
@@ -3908,7 +3929,7 @@ async function submitAppeal() {
   if (!text) return;
   try {
     if (myAppeal && myAppeal.status === "denied") await deleteDoc(doc(db, "appeals", currentUser.uid));
-    await fbSetDoc(doc(db, "appeals", currentUser.uid), { text: text.slice(0, 500), kind, name: String(currentUser.displayName || currentUser.email || "").slice(0, 60), status: "open", timestamp: serverTimestamp() });
+    await fbSetDoc(doc(db, "appeals", currentUser.uid), { text: text.slice(0, 500), kind, name: String(currentUser.displayName || "User" || "").slice(0, 60), status: "open", timestamp: serverTimestamp() });
     toast("Appeal sent. A moderator will review it.");
   } catch (e) { toast("Couldn't send your appeal."); }
 }
@@ -4057,10 +4078,9 @@ onAuthStateChanged(auth, async (user) => {
     let userSnap = await getDoc(doc(db, "users", user.uid));
     
     if (!userSnap.exists()) {
-      const generatedHandle = (user.displayName || user.email.split("@")[0]).toLowerCase().replace(/[^a-z0-9_]/g, "");
+      const generatedHandle = (user.displayName || "").toLowerCase().replace(/[^a-z0-9_]/g, "") || "user" + user.uid.slice(0, 8).toLowerCase();
       await setDoc(doc(db, "users", user.uid), {
-        displayName: user.displayName || user.email,
-        email: user.email,
+        displayName: user.displayName || "User",
         handle: generatedHandle,
         photoURL: user.photoURL || "",
         bio: "",
@@ -4071,10 +4091,10 @@ onAuthStateChanged(auth, async (user) => {
     }
 
     const userData = userSnap.data() || {};
-    if (user.email && userData.email !== user.email) { userData.email = user.email; updateDoc(doc(db, "users", user.uid), { email: user.email }).catch(() => {}); }
+    if ("email" in userData) { delete userData.email; updateDoc(doc(db, "users", user.uid), { email: deleteField() }).catch(() => {}); }
     
-    document.getElementById("userPic").src = avatarSrc(userData.photoURL || user.photoURL, userData.displayName || user.email);
-    document.getElementById("userName").textContent = userData.displayName || user.email;
+    document.getElementById("userPic").src = avatarSrc(userData.photoURL || user.photoURL, userData.displayName || "User");
+    document.getElementById("userName").textContent = userData.displayName || "User";
     document.getElementById("userHandle").textContent = userData.handle ? `@${userData.handle}` : "";
 
     userInfo.style.display = "flex";
@@ -4272,7 +4292,7 @@ postBtnEl.onclick = async () => {
     }
     const data = {
       authorId: currentUser.uid,
-      authorName: u.displayName || currentUser.displayName || currentUser.email,
+      authorName: u.displayName || currentUser.displayName || "User",
       authorPic: u.photoURL || currentUser.photoURL || "",
       text, tags: extractTags(text), timestamp: serverTimestamp()
     };
@@ -4493,6 +4513,7 @@ document.getElementById("tabSignIn").onclick = () => {
   document.getElementById("tabSignUp").classList.remove("active");
   document.getElementById("emailSignInForm").style.display = "flex";
   document.getElementById("emailSignUpForm").style.display = "none";
+  document.getElementById("recoverForm").style.display = "none";
   document.getElementById("authErrorMsg").textContent = "";
 };
 
@@ -4500,6 +4521,7 @@ document.getElementById("tabSignUp").onclick = () => {
   document.getElementById("tabSignUp").classList.add("active");
   document.getElementById("tabSignIn").classList.remove("active");
   document.getElementById("emailSignUpForm").style.display = "flex";
+  document.getElementById("recoverForm").style.display = "none";
   document.getElementById("emailSignInForm").style.display = "none";
   document.getElementById("authErrorMsg").textContent = "";
 };
@@ -4550,7 +4572,6 @@ document.getElementById("emailSignUpForm").onsubmit = async (e) => {
     await setDoc(doc(db, "users", cred.user.uid), {
       displayName: name,
       handle: handle,
-      email: email,
       photoURL: "",
       bio: "",
       headerUrl: "",
@@ -4602,14 +4623,13 @@ document.getElementById("saveProfileBtn").onclick = async () => {
     }
 
     await setDoc(doc(db, "users", currentUser.uid), {
-      displayName: newName || currentUser.displayName || currentUser.email,
+      displayName: newName || currentUser.displayName || "User",
       handle: newHandle || currentData.handle || "",
       photoURL: newAvatar,
       bio: newBio,
       pronouns: newPronouns,
       listenbrainz: newLb,
-      headerUrl: newHeader,
-      email: currentUser.email
+      headerUrl: newHeader
     }, { merge: true });
 
     if (newName) {
@@ -4623,8 +4643,8 @@ document.getElementById("saveProfileBtn").onclick = async () => {
     setTimeout(() => {
       openUserProfile(currentUser.uid);
       
-      document.getElementById("userPic").src = avatarSrc(newAvatar || currentUser.photoURL, newName || currentUser.email);
-      document.getElementById("userName").textContent = newName || currentUser.email;
+      document.getElementById("userPic").src = avatarSrc(newAvatar || currentUser.photoURL, newName || "User");
+      document.getElementById("userName").textContent = newName || "User";
       document.getElementById("userHandle").textContent = newHandle ? `@${newHandle}` : "";
     }, 800);
 
@@ -4683,9 +4703,9 @@ function obCheckHandle() {
   }, 300);
 }
 function obPrefill(d) {
-  const nm = (d.displayName && d.displayName !== d.email) ? d.displayName : (currentUser.displayName || "");
+  const nm = (d.displayName && d.displayName !== currentUser.email) ? d.displayName : (currentUser.displayName || "");
   if (!obDirty.name) obEl("obName").value = nm;
-  if (!obDirty.handle) obEl("obHandle").value = obClean(d.handle || (currentUser.email || "").split("@")[0]);
+  if (!obDirty.handle) obEl("obHandle").value = obClean(d.handle || "");
   if (!obDirty.bio) { obEl("obBio").value = d.bio || ""; obEl("obBioCount").textContent = obEl("obBio").value.length + "/160"; }
   if (!obDirty.photo) obPhoto = d.photoURL || currentUser.photoURL || "";
   obPreview(); obCheckHandle();
@@ -4709,9 +4729,9 @@ async function maybeOnboard() {
 function obClose() { obOpen = false; obUid = null; obEl("onboardModal").classList.remove("open"); }
 function obRefreshHeader(name, handle) {
   if (name) obEl("obPrevName").textContent = name;
-  document.getElementById("userName").textContent = name || currentUser.email;
+  document.getElementById("userName").textContent = name || "User";
   document.getElementById("userHandle").textContent = handle ? "@" + handle : "";
-  document.getElementById("userPic").src = avatarSrc(obPhoto || currentUser.photoURL, name || currentUser.email);
+  document.getElementById("userPic").src = avatarSrc(obPhoto || currentUser.photoURL, name || "User");
 }
 
 obEl("obName").addEventListener("input", () => { obDirty.name = true; obPreview(); obValidate(); });
@@ -4733,7 +4753,7 @@ obEl("obNext1").onclick = async () => {
   try {
     const sn = await getDocs(query(collection(db, "users"), where("handle", "==", h)));
     if (sn.docs.some(x => x.id !== currentUser.uid)) { obHandleOk = false; obStatus("error", "@" + h + " was just taken. Try another."); return; }
-    await setDoc(doc(db, "users", currentUser.uid), { displayName: name, handle: h, email: currentUser.email }, { merge: true });
+    await setDoc(doc(db, "users", currentUser.uid), { displayName: name, handle: h }, { merge: true });
     await updateProfile(currentUser, { displayName: name }).catch(() => {});
     picCache.delete(currentUser.uid);
     obRefreshHeader(name, h);
@@ -4889,6 +4909,41 @@ document.getElementById("themeBtn").onclick = () => {
   try { localStorage.setItem("qlixDark", d ? "1" : "0"); } catch {}
 };
 
+// Account recovery: one-time codes. Only a hash is stored; a scheduled GitHub job checks requests.
+const cleanCode = v => v.toLowerCase().replace(/[^0-9a-f]/g, "");
+async function sha256(text) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+document.getElementById("acctRecBtn").onclick = async () => {
+  try {
+    await acctReauth();
+    await currentUser.getIdToken(true); // the rules require a fresh sign-in
+    const code = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+    await setDoc(doc(db, "recoveryCodes", currentUser.uid), { hash: await sha256(code), createdAt: serverTimestamp() });
+    const out = document.getElementById("acctRecCode");
+    out.value = code.match(/.{4}/g).join("-"); out.hidden = false; out.select();
+    acctMsg("Copy this code now. It won't be shown again.", true);
+  } catch (err) { acctMsg(acctErr(err)); }
+};
+document.getElementById("lostEmailBtn").onclick = () => {
+  document.getElementById("recoverForm").style.display = "flex";
+};
+document.getElementById("recGo").onclick = async () => {
+  const val = id => document.getElementById(id).value.trim();
+  const msg = document.getElementById("recMsg"), btn = document.getElementById("recGo");
+  const say = (t, ok) => { msg.textContent = t; msg.className = "status-msg " + (ok ? "success" : "error"); };
+  const handle = val("recHandle").replace(/^@/, "").toLowerCase(), code = cleanCode(val("recCode")), email = val("recEmail").toLowerCase();
+  if (!handle || code.length !== 32) return say("Enter your handle and the full recovery code.");
+  if (!/^\S+@\S+\.\S+$/.test(email) || email !== val("recEmail2").toLowerCase()) return say("Enter the same valid email twice.");
+  btn.disabled = true;
+  try {
+    await setDoc(doc(collection(db, "recoveryRequests")), { handle, code, email, createdAt: serverTimestamp() });
+    say("Request sent. Wait about 30 minutes, then use Forgot password with your new email. If nothing arrives, check your handle and code and try again.", true);
+  } catch (e) { say("Couldn't send the request. Try again later."); }
+  btn.disabled = false;
+};
+
 // Forgot password
 document.getElementById("forgotPwBtn").onclick = async () => {
   const email = document.getElementById("signInEmail").value.trim();
@@ -4904,7 +4959,7 @@ loadMoreBtn.onclick = () => fetchFeed(false);
 document.getElementById("newPostsPill").onclick = () => { fetchFeed(true); window.scrollTo({ top: 0, behavior: "smooth" }); };
 onSnapshot(query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(1)), snap => {
   const d = snap.docs[0];
-  if (!d || d.metadata.hasPendingWrites || !newestId || d.id === newestId) return;
+  if (!d || d.metadata.hasPendingWrites || !newestId || d.id === newestId || d.data().profileOnly) return;
   if (feedMode === "all") document.getElementById("newPostsPill").style.display = "block";
 }, () => {});
 
@@ -5261,6 +5316,7 @@ async function wipeUserData(uid, asAdmin) {
     await step(async () => { const sn = await getDocs(collection(db, "users", uid, sub)); await delRefs(sn.docs.map(d => d.ref)); });
   }
   await step(() => deleteDoc(doc(db, "frames", uid)));
+  await step(() => deleteDoc(doc(db, "recoveryCodes", uid)));
   if (asAdmin) { await step(() => deleteDoc(doc(db, "frameGrants", uid))); await step(() => deleteDoc(doc(db, "verified", uid))); }
   await deleteDoc(doc(db, "users", uid));
 }
@@ -5310,7 +5366,7 @@ async function admRaid(out) {
     ${active ? "" : `<label style="display:block;margin-bottom:6px;font-size:13px;">Who gets muted: <select id="raidScope"><option value="all">Everyone except moderators</option><option value="new">Only accounts newer than 7 days</option></select></label>
     <label style="display:block;margin-bottom:10px;font-size:13px;">For how long: <select id="raidFor"><option value="0">Until I turn it off</option><option value="1">1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option></select></label>`}
     <div class="mod-actions"></div>`;
-  const acts = box.querySelector(".mod-actions"), by = currentUser.displayName || currentUser.email || "a moderator";
+  const acts = box.querySelector(".mod-actions"), by = currentUser.displayName || "User" || "a moderator";
   if (active) admBtn(acts, "Turn off raid mode", "", async () => {
     await setDoc(doc(db, "settings", "raid"), { on: false, scope: "all", by: currentUser.uid, byName: by, at: serverTimestamp() });
     toast("Raid mode off"); admShow("raid");
@@ -5871,7 +5927,7 @@ async function loadTrending() {
     const weekAgo = Date.now() - 7 * 864e5, counts = {}, seenTA = new Set();
     sn.docs.forEach(d => {
       const x = d.data();
-      if ((x.timestamp?.toMillis() || 0) < weekAgo || blockedIds.has(x.authorId) || mutedIds.has(x.authorId)) return;
+      if (x.profileOnly || (x.timestamp?.toMillis() || 0) < weekAgo || blockedIds.has(x.authorId) || mutedIds.has(x.authorId)) return;
       (x.tags || []).forEach(t => { const k = t + "|" + x.authorId; if (seenTA.has(k)) return; seenTA.add(k); counts[t] = (counts[t] || 0) + 1; });
     });
     const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -6512,6 +6568,7 @@ function renderAccount() {
   const n = currentUser.providerData.length;
   acctMsg("");
   ["acctCurPw", "acctNewEmail", "acctNewPw", "acctNewPw2"].forEach(id => acctEl(id).value = "");
+  acctEl("acctRecCode").hidden = true; acctEl("acctRecCode").value = "";
   acctEl("acctCurEmail").textContent = currentUser.email || "(none)";
   const box = acctEl("acctMethods");
   box.innerHTML = "";
@@ -6598,7 +6655,7 @@ acctEl("acctEmailBtn").onclick = async () => {
 // ================= Groups =================
 let groupCtx = null, myGroupsUnsub = null, myGroupList = [];
 const gDocRef = id => doc(db, "groups", id);
-const myName = () => document.getElementById("userName").textContent || currentUser.displayName || currentUser.email;
+const myName = () => document.getElementById("userName").textContent || currentUser.displayName || "User";
 
 let mutedGroups = new Set(); // groups you've turned notifications off for (muted: true on users/{you}/groups/{gid})
 const groupMuted = n => !!(n && n.groupId && mutedGroups.has(n.groupId));
@@ -6980,7 +7037,7 @@ function openRepostDialog(orig, groupId = null) {
   const ta = document.getElementById("repostText"), btn = document.getElementById("repostGo");
   document.getElementById("repostPreview").innerHTML = `<strong>${esc(orig.authorName)}</strong><div>${renderMentions(orig.text)}</div>${orig.wrapped ? wrappedCardHtml(orig.wrapped) : ""}`;
   const dest = document.getElementById("repostDest"), destRow = document.getElementById("repostDestRow");
-  dest.innerHTML = '<option value="">🌐 Main feed</option>';
+  dest.innerHTML = '<option value="">🌐 Main feed</option><option value="profile">👤 My profile only</option>';
   myGroupList.forEach(g => { const o = document.createElement("option"); o.value = g.id; o.textContent = "👥 " + (g.name || "Group"); dest.appendChild(o); });
   dest.value = "";
   // a repost of a group post always stays in that group
@@ -6994,7 +7051,8 @@ function openRepostDialog(orig, groupId = null) {
   ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); btn.click(); } };
   btn.onclick = async () => {
     btn.disabled = true;
-    await doRepost(orig, ta.value.trim().slice(0, 2000), groupId || dest.value || null);
+    const toProfile = !groupId && dest.value === "profile";
+    await doRepost(orig, ta.value.trim().slice(0, 2000), groupId || (toProfile ? null : dest.value || null), toProfile);
     closeOverlay(document.getElementById("repostModal"));
   };
   document.getElementById("repostModal").classList.add("open");
@@ -7002,26 +7060,27 @@ function openRepostDialog(orig, groupId = null) {
 }
 attachMentionSuggest(document.getElementById("repostText"));
 
-async function doRepost(orig, comment, groupId = null) {
+async function doRepost(orig, comment, groupId = null, profileOnly = false) {
   try {
     const u = (await getDoc(doc(db, "users", currentUser.uid))).data() || {};
     const ref = doc(collection(db, groupId ? "gposts" : "posts"));
-    if (!groupId) newestId = ref.id;
+    if (!groupId && !profileOnly) newestId = ref.id;
     const data = {
       authorId: currentUser.uid,
-      authorName: u.displayName || currentUser.displayName || currentUser.email,
+      authorName: u.displayName || currentUser.displayName || "User",
       authorPic: u.photoURL || currentUser.photoURL || "",
       text: comment, tags: extractTags(comment), timestamp: serverTimestamp(),
       repost: { id: orig.id, authorId: orig.authorId, authorName: orig.authorName, text: orig.text, ...(orig.fromGroup ? { fromGroup: true } : {}), ...(wrClean(orig.wrapped) ? { wrapped: wrClean(orig.wrapped) } : {}) }
     };
     if (groupId) data.groupId = groupId;
+    if (profileOnly) data.profileOnly = true;
     await setDoc(ref, data);
     if (comment) notifyMentions(comment, ref.id);
     notify(orig.authorId, "repost", comment || orig.text, orig.fromGroup ? null : orig.id);
-    toast(comment ? "Quote posted!" : "Reposted!");
+    toast(profileOnly ? "Reposted to your profile" : comment ? "Quote posted!" : "Reposted!");
     if (groupId) {
       if (groupCtx && groupCtx.id === groupId) setGroupTab("posts");
-    } else if (feedMode === "all" || feedMode === "following") {
+    } else if (!profileOnly && (feedMode === "all" || feedMode === "following")) {
       feedEl.prepend(createPostCard({ id: ref.id, ...data, timestamp: new Date() }));
     }
   } catch (e) { toast("Couldn't repost."); }
@@ -7071,7 +7130,7 @@ function renderShareRows(users) {
 async function sendSharedPost(recipientId) {
   if ((!shareTarget && !shareWrapped) || !currentUser) return;
   const note = document.getElementById("shareNote").value.trim().slice(0, 200);
-  const name = currentUser.displayName || currentUser.email;
+  const name = currentUser.displayName || "User";
   await addDoc(collection(db, "direct_messages"), {
     participants: [currentUser.uid, recipientId],
     senderId: currentUser.uid, senderName: name,
@@ -7560,7 +7619,7 @@ async function wrPostToFeed(btn) {
     newestId = ref.id;
     const data = {
       authorId: currentUser.uid,
-      authorName: u.displayName || currentUser.displayName || currentUser.email,
+      authorName: u.displayName || currentUser.displayName || "User",
       authorPic: u.photoURL || currentUser.photoURL || "",
       text: `🎁 My ${wr.stats.year} Qlix Wrapped`, tags: [], timestamp: serverTimestamp(),
       wrapped: wrSnapshot(wr.stats)
