@@ -1172,7 +1172,7 @@ body.dark .eg-body label{ color:#ccc; }
 <main class="wrap">
   <aside>
     <div class="card user-card" id="userInfo" style="display:none;">
-      <img id="userPic" class="profile-pic" style="width: 64px; height: 64px;" alt="Profile Picture">
+      <span class="fw" style="margin:8px;"><img id="userPic" class="profile-pic" style="width: 64px; height: 64px;" alt="Profile Picture"><img id="userFrame" class="fr-ov" alt="" hidden></span>
       <div>
         <strong id="userName"></strong>
         <div id="userHandle" class="user-handle-sub"></div>
@@ -1975,6 +1975,12 @@ const verifiedReady = Promise.all([
     return getDocs(collection(db, "frames"));
   }).then(sn => { sn.docs.forEach(d => userFrames.set(d.id, d.data().frame)); }).catch(() => {})
 ]);
+// Frame around your own picture in the account card
+function paintMyFrame() {
+  const el = document.getElementById("userFrame"), f = currentUser && frameOf(currentUser.uid);
+  el.hidden = !f;
+  if (f) { el.src = f.img; el.title = f.name; }
+}
 // Posts/comments store the author's picture at the time they were written, so look up the current one.
 const picCache = new Map(); // uid -> Promise<photoURL | null>
 function livePic(uid) {
@@ -2037,6 +2043,7 @@ async function openFrameMenu(uid, name, pic, onDone) {
     try {
       if (k) { await setDoc(ref, { frame: k, timestamp: serverTimestamp() }); userFrames.set(uid, k); }
       else { await deleteDoc(ref); userFrames.delete(uid); }
+      paintMyFrame();
       toast(k ? `Gave ${name} the ${FRAMES.get(k).name} frame` : "Frame removed");
     } catch (err) { toast("Couldn't save the frame."); }
     wrap.remove();
@@ -2087,7 +2094,7 @@ function resizeImage(file, max, square, quality = 0.65) {
 }
 
 // Profile photo cropper: drag to move, pinch/scroll/slider to zoom, rotate. Resolves to a JPEG data URL, or null if cancelled.
-function cropAvatar(file, out = 128, quality = 0.75) {
+function cropAvatar(file, out = 256, quality = 0.9) {
   return new Promise((res, rej) => {
     const img = new Image(), url = URL.createObjectURL(file);
     img.onerror = () => { URL.revokeObjectURL(url); rej(new Error("That file isn't a usable image.")); };
@@ -4071,6 +4078,7 @@ onAuthStateChanged(auth, async (user) => {
     document.getElementById("userHandle").textContent = userData.handle ? `@${userData.handle}` : "";
 
     userInfo.style.display = "flex";
+    verifiedReady.then(paintMyFrame); // frames may still be loading
     composer.style.display = "block";
     openAuthModalBtn.style.display = "none";
     signOutBtn.style.display = "inline-block";
@@ -5507,6 +5515,7 @@ const admFrames = async out => {
         await Promise.all(using.docs.map(d => deleteDoc(d.ref)));
         await deleteDoc(doc(db, "frameTypes", fid));
         using.docs.forEach(d => userFrames.delete(d.id)); FRAMES.delete(fid);
+      paintMyFrame();
         toast("Frame deleted"); admShow("frames");
       });
       types.appendChild(row);
@@ -6347,6 +6356,7 @@ async function renderFrameSettings() {
     try {
       if (k) { await setDoc(doc(db, "frames", uid), { frame: k, timestamp: serverTimestamp() }); userFrames.set(uid, k); }
       else { await deleteDoc(doc(db, "frames", uid)); userFrames.delete(uid); }
+      paintMyFrame();
       toast(k ? "Frame updated" : "Frame removed"); renderFrameSettings();
     } catch (e) { toast("Couldn't change your frame."); }
   });
