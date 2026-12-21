@@ -429,7 +429,7 @@ body.dark .now-playing .np-label, body.dark .now-playing .np-artist { color:#ccc
 .like-btn.pop{ animation:pop .35s; }
 @keyframes pop{ 0%{transform:scale(1)} 50%{transform:scale(1.5)} 100%{transform:scale(1)} }
 .feed-tabs{ display:none; gap:8px; margin-bottom:12px; }
-.feed-tab{ flex:1; background:rgba(255,255,255,.2); color:#fff; }
+.feed-tab, #ficBtn{ flex:1; background:rgba(255,255,255,.2); color:#fff; }
 .feed-tab.active{ background:#fff; color:#547538; font-weight:700; }
 #tagBanner{ display:none; justify-content:space-between; align-items:center; background:rgba(255,255,255,.2); color:#fff; padding:8px 12px; border-radius:12px; margin-bottom:12px; font-size:13px; }
 #newPostsPill{ display:none; position:sticky; top:56px; z-index:9; margin:0 auto 10px; background:#2e86de; color:#fff; box-shadow:var(--shadow); }
@@ -690,7 +690,7 @@ html[data-theme="metro"] .welcome-banner{ background:#1ba1e2; }
 .trend-item:hover{ background:var(--chip); }
 
 /* tabs / banners that sit on the page background */
-.feed-tab{ background:var(--chip); color:var(--on-bg); }
+.feed-tab, #ficBtn{ background:var(--chip); color:var(--on-bg); }
 .feed-tab.active{ background:var(--on-bg); color:var(--bg-flip,#547538); }
 html[data-theme="aero"] .feed-tab.active{ background:#1a7fc4; color:#fff; }
 html[data-theme="vapor"] .feed-tab.active{ background:#b5179e; color:#fff; }
@@ -1240,7 +1240,7 @@ body.dark .eg-body label{ color:#ccc; }
         <button class="btn primary" id="postBtn">Post</button>
       </div>
     </div>
-    <div class="feed-tabs" id="feedTabs"><button class="btn feed-tab active" data-mode="all">All</button><button class="btn feed-tab" data-mode="following">Following</button><button class="btn feed-tab" data-mode="saved">🔖 Saved</button><button class="btn feed-tab" data-mode="trending">🔥 Trending</button></div>
+    <div class="feed-tabs" id="feedTabs"><button class="btn feed-tab active" data-mode="all">All</button><button class="btn feed-tab" data-mode="following">Following</button><button class="btn feed-tab" data-mode="saved">🔖 Saved</button><button class="btn feed-tab" data-mode="trending">🔥 Trending</button><button class="btn" id="ficBtn">📚 Fanfic</button></div>
     <div id="tagBanner"><span id="tagBannerText"></span><button class="btn btn-sm" id="clearTagBtn">✕ Clear</button></div>
     <button class="btn" id="newPostsPill">New posts ↑</button>
     <div class="feed" id="feed"></div>
@@ -1248,6 +1248,19 @@ body.dark .eg-body label{ color:#ccc; }
   </section>
 </main>
 <footer class="site-footer"><a class="legal-link" data-legal="Terms">Terms</a> · <a class="legal-link" data-legal="Privacy">Privacy</a> · <a class="legal-link" data-legal="Rules">Community Rules</a></footer>
+
+<div class="modal-overlay" id="ficModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
+  <div class="modal-body" style="text-align:left; padding-top:34px;">
+    <h3 style="margin:0;">📚 Fanfic</h3>
+    <form id="ficForm" style="display:flex; gap:6px; flex-wrap:wrap;">
+      <input type="text" id="ficQ" maxlength="100" placeholder="Fandom, ship or title" aria-label="Search AO3" style="flex:1 1 200px;">
+      <select id="ficRating" aria-label="Rating"><option value="general">General</option><option value="teen">Teen</option></select>
+      <select id="ficSort" aria-label="Sort by"><option value="best">Best match</option><option value="kudos">Most kudos</option><option value="new">Recently updated</option></select>
+      <button class="btn primary">Search</button>
+    </form>
+    <div id="ficResults" aria-live="polite">Search AO3 for something to read.</div>
+    <button class="btn" id="ficMore" hidden>Load more</button>
+  </div></div></div>
 
 <div class="modal-overlay" id="groupsModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:34px;">
@@ -6314,6 +6327,45 @@ function renderThemeDetail(id) {
   box.querySelector("#tlBack").onclick = hideThemeDetail;
   box.querySelector("#tlUse").onclick = () => { pickTheme(id); renderThemeDetail(id); };
 }
+// ---- Fanfic tab (searches AO3 through ao3_server.py) ----
+const FIC_API = "https://ao3-thing.onrender.com"; // your server's https address, no trailing slash
+const ficEl = id => document.getElementById(id);
+let ficPage = 1, ficQuery = null, ficRun = 0;
+async function ficLoad(more) {
+  const box = ficEl("ficResults"), btn = ficEl("ficMore"), run = ++ficRun;
+  if (!FIC_API) { box.textContent = "Fanfic search isn't set up yet."; return; }
+  ficPage = more ? ficPage + 1 : 1;
+  btn.hidden = true;
+  if (!more) box.textContent = "Searching AO3…";
+  try {
+    const res = await fetch(`${FIC_API}/search?${new URLSearchParams({ ...ficQuery, page: ficPage })}`);
+    const data = await res.json();
+    if (run !== ficRun) return;
+    if (!res.ok) throw new Error(data.error);
+    const html = data.works.map(w => `<article style="padding:12px 0; border-top:1px solid rgba(128,128,128,.3); overflow-wrap:anywhere;">
+      <a href="https://archiveofourown.org/works/${Number(w.id)}" target="_blank" rel="noopener noreferrer" style="font-weight:700; color:inherit;">${esc(w.title)}</a>
+      <div>by ${esc(w.authors.join(", ") || "Anonymous")}</div>
+      <small>${esc(w.fandoms.join(", "))}<br>${esc(w.rating)}, ${Number(w.words).toLocaleString()} words, ${esc(w.chapters)} chapters, ${Number(w.kudos).toLocaleString()} kudos<br>Warnings: ${esc(w.warnings.join(", "))}</small>
+      <p style="margin:6px 0 0; white-space:pre-line;">${esc(w.summary)}</p></article>`).join("");
+    if (more) box.insertAdjacentHTML("beforeend", html);
+    else box.innerHTML = html || "No works found. Try a different search.";
+    btn.hidden = ficPage >= data.pages;
+  } catch (e) {
+    if (run !== ficRun) return;
+    if (more) { ficPage--; btn.hidden = false; toast(e.message || "Couldn't load more."); }
+    else box.textContent = e.message || "Couldn't reach fanfic search.";
+  }
+}
+ficEl("ficBtn").onclick = () => ficEl("ficModal").classList.add("open");
+ficEl("ficForm").onsubmit = e => {
+  e.preventDefault();
+  const q = ficEl("ficQ").value.trim();
+  if (!q) return;
+  ficQuery = { q, rating: ficEl("ficRating").value, sort: ficEl("ficSort").value };
+  ficLoad(false);
+};
+ficEl("ficMore").onclick = () => ficLoad(true);
+
 document.getElementById("openThemeLib").onclick = () => openThemeLibrary("browse");
 document.querySelectorAll("[data-tltab]").forEach(b => b.onclick = () => openThemeLibrary(b.dataset.tltab));
 document.querySelectorAll("[data-tlf]").forEach(b => b.onclick = () => { tlFilter = b.dataset.tlf; renderThemeBrowse(); });
