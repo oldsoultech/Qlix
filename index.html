@@ -37,6 +37,7 @@ window.qlixThemeParts=function(s){
   n.dbg2=darkTo(col(s.dbg2,mix(n.bg2,"#0c0c12",.82)),110);
   n.img=(typeof s.img==="string"&&s.img.length<=400000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(s.img))?s.img:"";
   n.imgDim=num(s.imgDim,0,70,0);
+  n.music=(typeof s.music==="string"&&s.music.length<=300&&/^https:\/\/res\.cloudinary\.com\/gge8lklr\/video\/upload\/[\w.\/%~-]+\.(mp3|m4a|aac|ogg|wav)$/i.test(s.music))?s.music:"";
   var fonts={rounded:"'Nunito','Quicksand','Trebuchet MS',sans-serif",sans:"system-ui,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",serif:"Georgia,'Times New Roman',serif",mono:"ui-monospace,'SF Mono',Menlo,Consolas,monospace",hand:"'Comic Sans MS','Chalkboard SE',cursive"};
   var g=function(a,b){return a===b?a:"linear-gradient("+n.angle+"deg,"+a+","+b+")"};
   var pageLight=lum(mix(n.bg1,n.bg2,.5))>150, panelLight=lum(n.panel)>140, ink=pageLight?"#1d1d26":"#ffffff", shadow=n.cards==="shadow";
@@ -558,6 +559,9 @@ body.dark .dm-bubble.received{ background:var(--c-recv,var(--t-recv-dark,#333));
    Each theme only sets --t-* variables plus a few style touches.
    "Default" has no rules at all - it is the original look.
    Custom colours from Settings still override anything set here. */
+#bgmBtn{ position:fixed; left:12px; bottom:calc(12px + env(safe-area-inset-bottom,0px)); z-index:90; width:40px; height:40px; border-radius:50%; border:1px solid rgba(0,0,0,.25); background:#fff; font-size:18px; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.3); }
+#bgmBtn[hidden]{ display:none; }
+.tm-prev{ width:100%; margin-top:8px; }
 .theme-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
 .theme-tile{ border:2px solid transparent; border-radius:10px; padding:6px; background:rgba(0,0,0,.06); cursor:pointer; font-family:inherit; font-size:12px; color:inherit; text-align:center; }
 .theme-tile:hover{ background:rgba(0,0,0,.12); }
@@ -1455,6 +1459,10 @@ body.dark .eg-body label{ color:#ccc; }
     <div class="set-sec">
       <h4>Appearance</h4>
       <div class="set-row"><span>Dark mode</span><button class="btn btn-sm" id="themeBtn" style="font-size:14px;">🌙</button></div>
+      <div id="bgmSettings" hidden>
+        <label class="set-row"><span>Theme music</span><input type="checkbox" id="bgmToggle" style="width:auto;"></label>
+        <label class="set-row"><span>Music volume</span><input type="range" id="bgmVol" min="0" max="1" step="0.05"></label>
+      </div>
       <h4 style="margin-top:6px;">Theme</h4>
       <div class="set-row"><span id="curThemeLabel" style="display:flex; gap:8px; align-items:center;"></span><button class="btn btn-sm" id="openThemeLib">🎨 Open theme library</button></div>
       <h4 style="margin-top:6px;">Custom colors</h4>
@@ -5703,7 +5711,8 @@ async function admThemeDetail(src) {
     ["Accent", chip(spec.accent)], ["My messages", chip(spec.sent)], ["Their messages", chip(spec.recv)],
     ["Dark background 1", chip(spec.dbg1)], ["Dark background 2", chip(spec.dbg2)],
     ["Corner roundness", spec.radius + "px"], ["Buttons", esc(spec.shape)], ["Cards style", esc(spec.cards)], ["Font", esc(spec.font)],
-    ["Background picture", spec.img ? `Yes (about ${Math.round(spec.img.length * 0.75 / 1024)} KB), darkened ${spec.imgDim}%` : "None"]
+    ["Background picture", spec.img ? `Yes (about ${Math.round(spec.img.length * 0.75 / 1024)} KB), darkened ${spec.imgDim}%` : "None"],
+    ["Background music", spec.music ? "Yes, listen before approving" : "None"]
   ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
   body.innerHTML = `<button class="btn btn-sm" id="tdBack" type="button">← All themes</button>
     <h3 style="margin:10px 0 2px;">${esc(x.name)} ${admThemeTags(vis)}</h3>
@@ -5712,6 +5721,7 @@ async function admThemeDetail(src) {
     <button class="btn btn-sm" id="tdDark" type="button">🌙 Preview dark mode</button>
     <div class="td-sec">
       ${spec.img ? `<h4>Background picture</h4><img class="td-img" src="${esc(spec.img)}" alt="Background picture of this theme">` : ""}
+      ${spec.music ? `<h4>Background music</h4><audio class="tm-prev" controls preload="none" src="${esc(spec.music)}"></audio>` : ""}
       <h4>Description</h4><p class="tl-dtext">${x.desc ? esc(x.desc) : "<em>No description.</em>"}</p>
       <h4>Author</h4><div id="tdAuthor"></div>
       <h4>Public mod note <small style="font-weight:normal;opacity:.7;">(everyone sees this on the theme's page)</small></h4>
@@ -6083,9 +6093,49 @@ try {
     if (o && o.spec) { CTHEMES.set(t, { name: String(o.name || "Theme"), vis: "public", owner: "", by: "", spec: window.qlixThemeParts(o.spec).norm }); currentTheme = t; }
   }
 } catch {}
+// ---- Theme music: one looping player for the theme in use. Browsers only allow sound after a tap,
+// so if autoplay is refused it starts on the first one. The on/off choice and volume stay on this device.
+const bgm = new Audio(); bgm.loop = true; bgm.preload = "none";
+const bgmOthers = new Set(); // videos and previews currently making sound
+let bgmOn = true, bgmSrc = "";
+try { bgmOn = localStorage.getItem("qlixMusic") !== "0"; bgm.volume = Number(localStorage.getItem("qlixMusicVol") ?? 0.4); } catch {}
+function syncMusic() {
+  bgmOthers.forEach(m => { if (m.paused || m.muted || !m.isConnected) bgmOthers.delete(m); });
+  const btn = document.getElementById("bgmBtn"), has = !!bgmSrc && !EMBED;
+  if (btn) {
+    btn.hidden = !has; btn.textContent = bgmOn ? "🔊" : "🔇";
+    btn.title = btn.ariaLabel = bgmOn ? "Turn theme music off" : "Turn theme music on";
+    document.getElementById("bgmSettings").hidden = !has;
+    document.getElementById("bgmToggle").checked = bgmOn;
+  }
+  if (has && bgmOn && !document.hidden && !bgmOthers.size) { if (bgm.paused) bgm.play().catch(() => {}); }
+  else bgm.pause();
+}
+function setMusic(url) {
+  url = url || "";
+  if (url !== bgmSrc) { bgm.pause(); bgmSrc = url; if (url) bgm.src = url; else bgm.removeAttribute("src"); }
+  syncMusic();
+}
+function setMusicOn(on) { bgmOn = on; try { localStorage.setItem("qlixMusic", on ? "1" : "0"); } catch {} syncMusic(); }
+["play", "volumechange"].forEach(type => document.addEventListener(type, e => {
+  const m = e.target;
+  if (m.paused || m.muted) { if (bgmOthers.has(m)) syncMusic(); return; }
+  bgmOthers.add(m);
+  ["pause", "ended", "emptied"].forEach(t => m.addEventListener(t, syncMusic, { once: true }));
+  syncMusic();
+}, true));
+document.addEventListener("visibilitychange", syncMusic);
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#bgmBtn, #bgmToggle")) syncMusic(); });
+// closing a window or removing a video should stop previews and bring the music back
+document.addEventListener("click", () => setTimeout(() => {
+  document.querySelectorAll("audio.tm-prev").forEach(a => { if (!a.getClientRects().length) a.pause(); });
+  syncMusic();
+}, 100));
+
 function applyStyleTheme() {
   const c = CTHEMES.get(currentTheme), root = document.documentElement;
   let st = document.getElementById("qlixCustomTheme");
+  setMusic(c && c.spec.music);
   if (c) {
     if (!st) { st = document.createElement("style"); st.id = "qlixCustomTheme"; document.head.appendChild(st); }
     st.textContent = window.qlixThemeCss(c.spec);
@@ -6189,10 +6239,15 @@ function renderColors() {
 }
 document.getElementById("resetColorsBtn").onclick = () => { customColors = {}; saveColors(); applyColors(); renderColors(); toast("Colors reset"); };
 applyColors();
+document.getElementById("bgmBtn").onclick = () => setMusicOn(!bgmOn);
+document.getElementById("bgmToggle").onchange = e => setMusicOn(e.target.checked);
+document.getElementById("bgmVol").value = bgm.volume;
+document.getElementById("bgmVol").oninput = e => { bgm.volume = Number(e.target.value); try { localStorage.setItem("qlixMusicVol", e.target.value); } catch {} };
+syncMusic();
 
 // ---- Theme library: official themes live in code; community themes are approved specs in themeTypes.
 // Same flow as frames: send for review -> moderators approve -> public ones show up in Browse for everyone.
-let tlTab = "browse", tlFilter = "all", tlLoadErr = false, tlInited = false, tlDark = false, tlImg = "";
+let tlTab = "browse", tlFilter = "all", tlLoadErr = false, tlInited = false, tlDark = false, tlImg = "", tlMusic = "", tlMusicJob = 0;
 async function loadCommunityThemes() {
   try {
     const sn = await getDocs(collection(db, "themeTypes"));
@@ -6220,13 +6275,13 @@ function renderThemeBrowse() {
   const q = document.getElementById("tlSearch").value.trim().toLowerCase();
   const rows = Object.entries(THEMES).map(([id, t]) => ({ id, name: t.name, swatch: t.swatch, kind: "official", rank: 0 }));
   CTHEMES.forEach((c, id) => {
-    if (c.vis === "public" || c.owner === uid || id === currentTheme) rows.push({ id, name: c.name, swatch: specSwatch(c.spec), kind: c.owner === uid ? "mine" : "community", rank: c.owner === uid ? 1 : 2, by: c.by, vis: c.vis, desc: c.desc, note: c.note });
+    if (c.vis === "public" || c.owner === uid || id === currentTheme) rows.push({ id, name: c.name, swatch: specSwatch(c.spec), kind: c.owner === uid ? "mine" : "community", rank: c.owner === uid ? 1 : 2, by: c.by, vis: c.vis, desc: c.desc, note: c.note, music: !!c.spec.music });
   });
   const shown = rows.filter(r => (tlFilter === "all" || r.kind === tlFilter || (tlFilter === "community" && r.kind === "mine")) && (!q || (r.name + " " + (r.by || "") + " " + (r.desc || "")).toLowerCase().includes(q)))
     .sort((a, b) => (b.id === currentTheme) - (a.id === currentTheme) || a.rank - b.rank || a.name.localeCompare(b.name));
   list.innerHTML = shown.map(r => `<button type="button" class="theme-tile tl-tile${r.id === currentTheme ? " active" : ""}" data-id="${esc(r.id)}" aria-pressed="${r.id === currentTheme}">
       <div class="sw" style="background:${esc(r.swatch)}"></div>
-      <span><b>${esc(r.name)}</b>${r.vis ? `<span class="fr-tag">${r.vis === "public" ? "🌐" : "🔒"}</span>` : ""}${r.note ? `<span class="fr-tag" title="Has a note from the moderators">📌</span>` : ""}</span>
+      <span><b>${esc(r.name)}</b>${r.vis ? `<span class="fr-tag">${r.vis === "public" ? "🌐" : "🔒"}</span>` : ""}${r.note ? `<span class="fr-tag" title="Has a note from the moderators">📌</span>` : ""}${r.music ? `<span class="fr-tag" title="Has background music">🎵</span>` : ""}</span>
       <small>${r.kind === "official" ? "Official" : r.by ? "by " + esc(r.by) : "Community"}</small>
       ${r.desc ? `<small class="tl-desc">${esc(r.desc)}</small>` : ""}
       <small>${r.id === currentTheme ? "✓ In use · Details" : "Details"}</small></button>`).join("")
@@ -6254,6 +6309,7 @@ function renderThemeDetail(id) {
     <small style="opacity:.7;">${c ? (c.by ? "by " + esc(c.by) : "Community theme") : "Made by the Qlix team"}</small>
     ${c && c.desc ? `<p class="tl-dtext">${esc(c.desc)}</p>` : ""}
     ${c && c.note ? `<div class="tl-note"><b>📌 Note from the moderators</b><span>${esc(c.note)}</span></div>` : ""}
+    ${c && c.spec.music ? `<small style="display:block;margin-top:8px;">🎵 Has background music. Listen:</small><audio class="tm-prev" controls preload="none" src="${esc(c.spec.music)}"></audio>` : ""}
     <div style="margin-top:10px;"><button class="btn btn-sm primary" id="tlUse" type="button"${inUse ? " disabled" : ""}>${inUse ? "✓ In use" : "Use this theme"}</button></div>`;
   box.querySelector("#tlBack").onclick = hideThemeDetail;
   box.querySelector("#tlUse").onclick = () => { pickTheme(id); renderThemeDetail(id); };
@@ -6267,6 +6323,7 @@ const TL_IDS = { bg1: "tlBg1", bg2: "tlBg2", angle: "tlAngle", top: "tlTop", acc
 function readThemeSpec() {
   const s = {}; Object.entries(TL_IDS).forEach(([k, id]) => { s[k] = document.getElementById(id).value; });
   s.img = tlImg;
+  s.music = tlMusic;
   if (!document.getElementById("tlDAuto").checked) { s.dbg1 = document.getElementById("tlDBg1").value; s.dbg2 = document.getElementById("tlDBg2").value; }
   return s;
 }
@@ -6297,6 +6354,13 @@ function syncThemeImgUi() {
   t.hidden = !tlImg; if (tlImg) t.src = tlImg;
   document.getElementById("tlImgClear").hidden = !tlImg;
   document.getElementById("tlImgDimRow").hidden = !tlImg;
+}
+function setFormMusic(url, status) {
+  tlMusic = url;
+  const a = document.getElementById("tlMusicPrev");
+  a.hidden = !url; if (url) a.src = url; else { a.pause(); a.removeAttribute("src"); }
+  document.getElementById("tlMusicClear").hidden = !url;
+  document.getElementById("tlMusicStatus").textContent = status || "";
 }
 function initThemeCreate() {
   if (tlInited) return paintThemePreview();
@@ -6330,6 +6394,25 @@ function initThemeCreate() {
   };
   document.getElementById("tlImgClear").onclick = () => { tlImg = ""; syncThemeImgUi(); paintThemePreview(); };
   syncThemeImgUi();
+  const musicIn = document.getElementById("tlMusicFile"), send = document.getElementById("tlSend");
+  musicIn.onchange = async () => {
+    const f = musicIn.files[0]; musicIn.value = "";
+    if (!f) return;
+    if (!/\.(mp3|m4a|aac|ogg|wav)$/i.test(f.name)) return toast("Use an MP3, M4A, AAC, OGG or WAV file.");
+    if (f.size > 8 * 1024 * 1024) return toast("That file is over 8 MB. Try a shorter loop.");
+    const job = ++tlMusicJob, status = document.getElementById("tlMusicStatus");
+    setFormMusic("", "Uploading…"); send.disabled = true;
+    document.getElementById("tlMusicClear").hidden = false;
+    try {
+      const up = await uploadVideoToCloudinary(f, p => { if (job === tlMusicJob) status.textContent = `Uploading… ${Math.round(p * 100)}%`; });
+      if (job !== tlMusicJob) return;
+      const url = window.qlixThemeParts({ music: up.secure_url }).norm.music;
+      if (!url) throw new Error("that audio format isn't supported.");
+      setFormMusic(url, "Music added");
+    } catch (e) { if (job !== tlMusicJob) return; setFormMusic(""); toast("Couldn't upload the music: " + (e.message || "").replace(/video/g, "file")); }
+    send.disabled = false;
+  };
+  document.getElementById("tlMusicClear").onclick = () => { tlMusicJob++; setFormMusic(""); send.disabled = false; };
   document.getElementById("tlSend").onclick = async e => {
     const btn = e.currentTarget, name = document.getElementById("tlName").value.trim();
     if (!name) return toast("Give your theme a name.");
@@ -6338,7 +6421,7 @@ function initThemeCreate() {
       await addDoc(collection(db, "themeSubmissions"), { name, desc: document.getElementById("tlDesc").value.trim().slice(0, 200), spec: window.qlixThemeParts(readThemeSpec()).norm,
         visibility: document.querySelector('input[name="tlVis"]:checked').value,
         by: currentUser.uid, byName: currentUser.displayName || "Someone", timestamp: serverTimestamp() });
-      document.getElementById("tlName").value = ""; document.getElementById("tlDesc").value = "";
+      document.getElementById("tlName").value = ""; document.getElementById("tlDesc").value = ""; setFormMusic("");
       toast("Sent! The moderation team will review it."); renderMyThemeSubs();
     } catch (err) { toast("Couldn't send it. " + (err.message || "")); }
     btn.disabled = false;
@@ -7658,6 +7741,7 @@ function openWrappedShareDialog(w) {
 </script>
 
 <script type="module" src="account-switcher.js"></script>
+<button type="button" id="bgmBtn" hidden></button>
 <div class="modal-overlay" id="themeLibModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:28px;">
     <h3 style="margin:0;">🎨 Theme library</h3>
@@ -7675,7 +7759,8 @@ function openWrappedShareDialog(w) {
           <li>Pick colors and a style below. The preview updates as you go.</li>
           <li>Colors are nudged automatically so text stays readable (a very light top bar gets darkened, for example).</li>
           <li>You can add one background picture (it's shrunk automatically). Themes can't contain custom code.</li>
-          <li>It has to follow the Qlix rules: nothing hateful, sexual or violent in the name, description or picture. The moderation team checks every theme first.</li>
+          <li>You can add one music track. Only upload music you made or have permission to use.</li>
+          <li>It has to follow the Qlix rules: nothing hateful, sexual or violent in the name, description, picture or music. The moderation team checks every theme first.</li>
         </ul>
       </div>
       <div class="tl-form" id="tlForm">
@@ -7703,6 +7788,13 @@ function openWrappedShareDialog(w) {
             <button class="btn btn-sm" id="tlImgClear" type="button" hidden>Remove picture</button>
           </span></div>
         <label class="set-row" id="tlImgDimRow" hidden><span>Darken picture</span><input type="range" id="tlImgDim" min="0" max="70" step="5" value="0"></label>
+        <div class="set-row" style="align-items:flex-start;"><span>Background music<br><small style="opacity:.7;">Optional. MP3, M4A, AAC, OGG or WAV, up to 8 MB. It loops.</small></span>
+          <span style="display:flex;flex-direction:column;gap:6px;align-items:flex-end;max-width:60%;">
+            <input type="file" id="tlMusicFile" accept=".mp3,.m4a,.aac,.ogg,.wav,audio/*" aria-label="Choose background music">
+            <small id="tlMusicStatus" role="status"></small>
+            <button class="btn btn-sm" id="tlMusicClear" type="button" hidden>Remove music</button>
+          </span></div>
+        <audio id="tlMusicPrev" class="tm-prev" controls preload="none" hidden></audio>
         <label class="set-row"><span>Top bar</span><input type="color" id="tlTop"></label>
         <label class="set-row"><span>Cards</span><input type="color" id="tlPanel"></label>
         <label class="set-row"><span>Card see-through</span><input type="range" id="tlGlass" min="40" max="100" step="5"></label>
