@@ -1,6 +1,6 @@
-# Qlix 2!
+# Qlix
 
-Welcome to Qlix 2, the all-new iteration of the Qlix Social Network. Currently this is in beta, so expect this to have some issues.
+Welcome to Qlix, the all-new iteration of the Qlix Social Network. Currently this is in beta, so expect this to have some issues.
 
 **Use it now:** https://oldsoultech.github.io/Qlix/
 
@@ -15,7 +15,7 @@ The apps aren't code-signed yet, so your computer may show a warning the first t
 - **Windows:** click **More info → Run anyway**.
 - **Mac:** unzip, then right-click `Qlix.app` and choose **Open** (or use **System Settings → Privacy & Security → Open Anyway**).
 
-**Current version:** 2.3
+**Current version:** 3.2
 
 ## Features
 
