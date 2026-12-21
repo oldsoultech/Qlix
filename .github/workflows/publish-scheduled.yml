@@ -14,3 +14,8 @@ jobs:
       - run: node scripts/publish-scheduled.mjs
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Account recovery
+        if: always()
+        run: node scripts/recover-accounts.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
