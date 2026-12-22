@@ -178,6 +178,13 @@ textarea{ min-height:70px; margin-bottom:8px; }
 .comment-replies { display: flex; flex-direction: column; gap: 6px; margin-left: 14px; padding-left: 8px; border-left: 2px solid rgba(128,128,128,.3); }
 .comment-replies.flat { margin-left: 0; }
 .comment-reply-btn { background: none; border: 0; padding: 0; margin-top: 2px; font-size: 11px; font-weight: bold; opacity: .7; cursor: pointer; color: inherit; align-self: flex-start; }
+.comment-actions { display: flex; gap: 12px; align-items: center; }
+.comment-like-btn { background: none; border: 0; padding: 0; margin-top: 2px; font-size: 11px; font-weight: bold; color: inherit; cursor: pointer; }
+.comment-img { max-width: min(100%, 220px); max-height: 220px; border-radius: 8px; align-self: flex-start; cursor: zoom-in; }
+.comment-img.big { max-width: 100%; max-height: 640px; cursor: zoom-out; }
+.comment-img-preview { display: flex; gap: 6px; align-items: flex-start; }
+.comment-img-preview img { max-height: 70px; border-radius: 8px; }
+.comment-input-wrap input[type="file"] { display: none; }
 .comment-reply-btn:hover { opacity: 1; text-decoration: underline; }
 @keyframes cmtFlash { 0%,60% { box-shadow: 0 0 0 3px #547538; background: rgba(84,117,56,.28); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .comment-item.comment-flash { animation: cmtFlash 2.6s ease-out; }
@@ -2070,7 +2077,7 @@ async function openFrameMenu(uid, name, pic, onDone) {
   };
   document.body.appendChild(wrap);
 }
-const safeImg = u => (typeof u === "string" && u.startsWith("data:image/")) ? u : "";
+const safeImg = u => (typeof u === "string" && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+\/=]+$/.test(u)) ? u : "";
 const playableVideo = u => u.startsWith("https://res.cloudinary.com/") && u.includes("/video/upload/") && !u.includes("/video/upload/f_")
   ? u.replace("/video/upload/", "/video/upload/f_mp4,vc_h264,ac_aac/") : u;
 const safeVideo = u => (typeof u === "string" && (u.startsWith("https://res.cloudinary.com/") || u.startsWith("https://firebasestorage.googleapis.com/"))) ? u : "";
@@ -2547,8 +2554,47 @@ function createPostCard(post) {
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => toast("Link copied")).catch(() => prompt("Copy this link:", url));
   };
 
+  // Adds a 📷 button (and pasting) to a comment box. take() hands over the picture and clears it.
+  const attachCommentImage = (wrap, input) => {
+    let data = "", preview = null;
+    const file = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", hidden: true });
+    const btn = Object.assign(document.createElement("button"), { type: "button", className: "btn btn-sm", textContent: "📷" });
+    btn.setAttribute("aria-label", "Add a picture");
+    const set = d => {
+      data = d;
+      if (preview) preview.remove();
+      preview = null;
+      if (!d) return;
+      preview = document.createElement("div");
+      preview.className = "comment-img-preview";
+      preview.innerHTML = `<img src="${esc(d)}" alt="Picture to send"><button type="button" class="btn btn-sm" aria-label="Remove picture">✕</button>`;
+      preview.querySelector("button").onclick = () => set("");
+      wrap.before(preview);
+    };
+    const load = async f => {
+      if (!f) return;
+      try {
+        let d = await resizeImage(f, 640, false, 0.6);
+        if (d.length > 150000) d = await resizeImage(f, 480, false, 0.5);
+        if (d.length > 150000) return toast("That image is too large. Try a smaller one.");
+        set(d);
+      } catch (err) { toast(err.message); }
+    };
+    btn.onclick = () => file.click();
+    file.onchange = () => { load(file.files[0]); file.value = ""; };
+    input.addEventListener("paste", e => {
+      const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/"));
+      if (f) { e.preventDefault(); load(f); }
+    });
+    input.after(btn, file);
+    return { get: () => data, set, take: () => { const d = data; set(""); return d; } };
+  };
+  const replyDrafts = new Map(); // open reply boxes, kept when the list redraws
+
   // Comments (nested replies are also stored here, linked by parentId)
-  const postComment = async (text, parent) => {
+  const postComment = async (text, parent, image) => {
+    const muted = muteReason();
+    if (muted) { toast(muted); return false; }
     try {
       const userSnap = await getDoc(doc(db, "users", currentUser.uid));
       const userData = userSnap.exists() ? userSnap.data() : {};
@@ -2560,21 +2606,25 @@ function createPostCard(post) {
         timestamp: serverTimestamp()
       };
       if (parent) data.parentId = parent.id;
+      if (image) data.image = image;
       const cref = await addDoc(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), data);
       notifyMentions(text, post.id, post.groupId, cref.id);
-      notify(post.authorId, "reply", text, post.id, post.groupId, cref.id);
-      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text, post.id, post.groupId, cref.id);
-    } catch (e) { toast("Couldn't send comment."); }
+      notify(post.authorId, "reply", text || "📷 Picture", post.id, post.groupId, cref.id);
+      if (parent && parent.authorId !== post.authorId) notify(parent.authorId, "creply", text || "📷 Picture", post.id, post.groupId, cref.id);
+      return true;
+    } catch (e) { toast("Couldn't send comment."); return false; }
   };
   if (currentUser) {
     const input = card.querySelector(`#comment-input-${post.id}`);
     const replyBtn = card.querySelector(".comment-submit-btn");
     attachMentionSuggest(input);
+    const pic = attachCommentImage(input.parentElement, input);
     const submitComment = async () => {
       const text = input.value.trim();
-      if (!text) return;
+      if (!text && !pic.get()) return;
       input.value = "";
-      await postComment(text, null);
+      const image = pic.take();
+      if (!await postComment(text, null, image)) { input.value = text; pic.set(image); }
     };
     replyBtn.onclick = submitComment;
     input.onkeydown = (e) => { if (e.key === "Enter") submitComment(); };
@@ -2584,6 +2634,8 @@ function createPostCard(post) {
   liveSub(card, post.id, () => onSnapshot(collection(db, (post.groupId ? "gposts" : "posts"), post.id, "comments"), (snap) => {
     const comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     comments.sort((a,b) => (a.timestamp?.toMillis() || 0) - (b.timestamp?.toMillis() || 0));
+    const drafts = new Map([...replyDrafts].map(([id, read]) => [id, read()]));
+    replyDrafts.clear();
     commentsList.innerHTML = "";
     const ids = new Set(comments.map(c => c.id));
     const kids = {};
@@ -2602,14 +2654,20 @@ function createPostCard(post) {
       cDiv.dataset.author = c.authorId;
       cDiv.dataset.cid = c.id;
       if (blockedIds.has(c.authorId) || mutedIds.has(c.authorId)) thread.style.display = "none";
+      const likedBy = Array.isArray(c.likedBy) ? c.likedBy : [];
+      const liked = !!currentUser && likedBy.includes(currentUser.uid);
       cDiv.innerHTML = c.deleted ? `
         <div class="comment-content"><div class="comment-text" style="opacity:.6; font-style:italic;">[comment deleted]</div></div>
       ` : `
         <span class="fw"><img src="${esc(avatarSrc(c.authorPic, c.authorName))}" alt="${esc(c.authorName)}" class="profile-pic" style="width:24px; height:24px;" loading="lazy" decoding="async">${frameOv(c.authorId)}</span>
         <div class="comment-content">
           <div><span class="comment-author">${esc(c.authorName)}</span>${vbadge(c.authorId)} <span class="post-timestamp">${formatDate(c.timestamp)}</span></div>
-          <div class="comment-text" style="padding-right: 40px;">${renderMentions(c.text)}</div>
-          ${currentUser ? `<button type="button" class="comment-reply-btn">Reply</button>` : ""}
+          <div class="comment-text" style="padding-right: 40px;">${renderMentions(c.text || "")}</div>
+          ${safeImg(c.image) ? `<img class="comment-img" src="${esc(c.image)}" alt="Picture in comment" tabindex="0" loading="lazy" decoding="async">` : ""}
+          <div class="comment-actions">
+            <button type="button" class="comment-like-btn" aria-label="Like comment" aria-pressed="${liked}">${liked ? "❤️" : "🤍"} ${likedBy.length || ""}</button>
+            ${currentUser ? `<button type="button" class="comment-reply-btn">Reply</button>` : ""}
+          </div>
         </div>
         ${canDeleteComment ? `<button class="btn btn-sm btn-danger comment-delete-btn" aria-label="Delete comment">✕</button>` : ''}
       `;
@@ -2617,6 +2675,19 @@ function createPostCard(post) {
         applyLivePic(cDiv.querySelector("img.profile-pic"), c.authorId);
         cDiv.querySelector(".comment-author").onclick = () => openUserProfile(c.authorId);
         bindMentionLinks(cDiv);
+        const pimg = cDiv.querySelector(".comment-img");
+        if (pimg) {
+          pimg.onclick = () => pimg.classList.toggle("big");
+          pimg.onkeydown = (e) => { if (e.key === "Enter") pimg.classList.toggle("big"); };
+        }
+        cDiv.querySelector(".comment-like-btn").onclick = async () => {
+          if (!currentUser) return needLogin();
+          const muted = muteReason();
+          if (muted) return toast(muted);
+          try {
+            await updateDoc(doc(db, commentsCol, post.id, "comments", c.id), { likedBy: liked ? arrayRemove(currentUser.uid) : arrayUnion(currentUser.uid) });
+          } catch (e) { toast("Couldn't like that comment."); }
+        };
       }
       if (canDeleteComment) {
         cDiv.querySelector(".comment-delete-btn").onclick = async () => {
@@ -2624,7 +2695,7 @@ function createPostCard(post) {
           try {
             if ((kids[c.id] || []).length) {
               // has replies: keep the thread together with a placeholder
-              await updateDoc(ref(c.id), { deleted: true, text: "" });
+              await updateDoc(ref(c.id), { deleted: true, text: "", ...(c.image ? { image: "" } : {}) });
             } else {
               await deleteDoc(ref(c.id));
               // tidy up placeholders left with no replies
@@ -2641,25 +2712,36 @@ function createPostCard(post) {
 
       const replyBtn = cDiv.querySelector(".comment-reply-btn");
       if (replyBtn) {
-        replyBtn.onclick = () => {
-          const open = thread.querySelector(":scope > .reply-input-wrap");
-          if (open) { open.remove(); return; }
+        const openReply = (draft, focus) => {
           const wrap = document.createElement("div");
           wrap.className = "comment-input-wrap reply-input-wrap";
           wrap.innerHTML = `<input type="text" aria-label="Reply to ${esc(c.authorName)}" placeholder="Reply to ${esc(c.authorName)}..."><button class="btn primary btn-sm">Reply</button>`;
-          const inp = wrap.querySelector("input");
-          attachMentionSuggest(inp);
-          const send = async () => {
-            const text = inp.value.trim();
-            if (!text) return;
-            wrap.remove();
-            await postComment(text, c);
-          };
-          wrap.querySelector("button").onclick = send;
-          inp.onkeydown = (e) => { if (e.key === "Enter") send(); };
+          const inp = wrap.querySelector("input"), sendBtn = wrap.querySelector("button");
           cDiv.after(wrap);
-          inp.focus();
+          attachMentionSuggest(inp);
+          const pic = attachCommentImage(wrap, inp);
+          inp.value = draft.text;
+          pic.set(draft.image);
+          replyDrafts.set(c.id, () => ({ text: inp.value, image: pic.get(), focus: document.activeElement === inp }));
+          const close = () => {
+            replyDrafts.delete(c.id);
+            pic.set("");
+            wrap.remove();
+          };
+          const send = async () => {
+            const text = inp.value.trim(), image = pic.get();
+            if (!text && !image) return;
+            close();
+            if (!await postComment(text, c, image)) openReply({ text, image }, true);
+          };
+          sendBtn.onclick = send;
+          inp.onkeydown = (e) => { if (e.key === "Enter") send(); };
+          replyBtn.onclick = () => { close(); replyBtn.onclick = () => openReply({ text: "", image: "" }, true); };
+          if (focus) requestAnimationFrame(() => inp.focus());
         };
+        const saved = drafts.get(c.id);
+        replyBtn.onclick = () => openReply({ text: "", image: "" }, true);
+        if (saved) queueMicrotask(() => openReply(saved, saved.focus));
       }
 
       const children = kids[c.id] || [];
