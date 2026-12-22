@@ -1984,7 +1984,7 @@ async function notifyMentions(text, postOrCommentId, groupId, commentId) {
 // ---- Shared helpers ----
 const REACTIONS = ["❤️","👍","👎","😂","😮","😢","🔥"];
 const EMOJIS = ["😀","😂","😍","🥰","😎","🤔","😢","😡","👍","🙏","🎉","🔥","❤️","💯","👀","✨"];
-let verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
+let adminIds = new Set(), verifiedIds = new Set(), modIds = new Set(), bookmarkIds = new Set(), myPinnedId = null, isAdmin = false, notifFirst = true;
 let raidState = null, myTimeoutUntil = 0, myTimeoutReason = "", modWatchUnsubs = [], modBannerTimer = null, myBan = null, myAppeal = null, deletingAccount = false;
 // Profile frames: moderators assign one per person; stored in frames/{uid} = { frame: key }
 const FRAMES = new Map();     // frame design id -> { name, img }  (frameTypes collection, made in the admin panel)
@@ -1994,7 +1994,7 @@ const frameOv = uid => { const f = frameOf(uid); return f ? `<img class="fr-ov" 
 const verifiedReady = Promise.all([
   getDocs(collection(db, "verified")).then(sn => { verifiedIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
   // moderators = everyone in the "admins" collection (morgan set the read to public in the Firestore rules)
-  getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); }).catch(() => {}),
+  getDocs(collection(db, "admins")).then(sn => { modIds = new Set(sn.docs.map(d => d.id)); adminIds = new Set(sn.docs.filter(d => d.data().role !== "mod").map(d => d.id)); }).catch(() => {}),
   getDocs(collection(db, "frameTypes")).then(sn => {
     sn.docs.forEach(d => { const x = d.data(), img = safeImg(x.img); if (img) FRAMES.set(d.id, { name: String(x.name || "Frame"), img, vis: x.visibility === "public" ? "public" : "private", owner: x.owner || "", by: String(x.creatorName || "") }); });
     return getDocs(collection(db, "frames"));
@@ -2027,7 +2027,7 @@ function applyLivePic(img, uid) {
 }
 const vbadge = uid =>
   (verifiedIds.has(uid) ? ' <span class="vbadge" title="Verified" aria-label="Verified">✔</span>' : "") +
-  (modIds.has(uid) ? ' <span class="vbadge mod" title="Moderator" aria-label="Moderator">✔</span>' : "");
+  (modIds.has(uid) ? ` <span class="vbadge mod" title="${adminIds.has(uid) ? "Admin" : "Moderator"}" aria-label="${adminIds.has(uid) ? "Admin" : "Moderator"}">✔</span>` : "");
 // Gifted frames: frameGrants/{uid} = { frames: [frameId, ...] }. A gift goes into the person's
 // frame library so they can wear it if they want; it isn't put on them.
 async function giftFrame(uid, fid, give) {
@@ -3152,6 +3152,7 @@ async function openUserProfile(authorId) {
       tBtn.onclick = async () => { try { await toggleTimeout(authorId, name, tOn); } catch (e) { toast(e.message || "Couldn't change the timeout"); } openUserProfile(authorId); };
       const isBan = (await getDoc(doc(db, "banned", authorId))).exists();
       bBtn.textContent = isBan ? "Unban" : "Ban";
+      bBtn.style.display = (modIds.has(authorId) && !isBan) ? "none" : "";
       bBtn.onclick = async () => {
         if (isBan) { await deleteDoc(doc(db, "banned", authorId)); toast("Unbanned"); }
         else if (await banUser(authorId, name)) { toast("Banned"); }
@@ -5215,7 +5216,7 @@ function loadUserMeta(u) {
   myPinnedId = u.pinnedPostId || null;
   getDoc(doc(db, "admins", currentUser.uid)).then(sn => {
     isAdmin = sn.exists();
-    if (isAdmin) modIds.add(currentUser.uid);
+    if (isAdmin) { modIds.add(currentUser.uid); if (sn.data().role !== "mod") adminIds.add(currentUser.uid); }
     document.getElementById("modBtn").style.display = isAdmin ? "inline-block" : "none";
     updateModBanner();
   }).catch(() => {});
@@ -5361,6 +5362,7 @@ async function reportUser(id, name) {
 }
 // writes banned/{id} with the reason the person will see; returns false if the moderator cancelled
 async function banUser(id, name, reason) {
+  if (modIds.has(id)) { toast("Moderators can't be banned."); return false; }
   if (reason === undefined) {
     const r = prompt(`Ban ${name}. Why? They will see this message (optional).`, "");
     if (r === null) return false; reason = r.trim();
@@ -5488,17 +5490,31 @@ async function admUserRow(id, u) {
     const st = row.querySelector(".adm-who strong"); if (st) st.innerHTML = esc(name) + vbadge(id);
   });
   if (id !== currentUser.uid) {
-    const mb = admBtn(acts, modIds.has(id) ? "Remove mod" : "Make mod", "", async () => {
-      if (modIds.has(id)) {
-        if (!confirm(`Remove ${name} as a moderator?`)) return;
-        await deleteDoc(doc(db, "admins", id)); modIds.delete(id); toast("Moderator removed");
-      } else {
-        if (!confirm(`Make ${name} a moderator? They'll get the green check and full access to this admin panel.`)) return;
-        await setDoc(doc(db, "admins", id), { timestamp: serverTimestamp() }); modIds.add(id); toast("Moderator added");
-      }
-      mb.textContent = modIds.has(id) ? "Remove mod" : "Make mod";
-      const st = row.querySelector(".adm-who strong"); if (st) st.innerHTML = esc(name) + vbadge(id);
-    });
+    // only admins can change who is a mod or an admin
+    if (adminIds.has(currentUser.uid)) {
+      const roleBtns = [];
+      const setRole = async (role, question) => {
+        if (!confirm(question)) return;
+        try {
+          if (role) await setDoc(doc(db, "admins", id), { timestamp: serverTimestamp(), role });
+          else await deleteDoc(doc(db, "admins", id));
+        } catch (e) { return toast("Couldn't change their role"); }
+        if (role) modIds.add(id); else modIds.delete(id);
+        if (role === "admin") adminIds.add(id); else adminIds.delete(id);
+        toast("Role updated"); drawRoles();
+        const st = row.querySelector(".adm-who strong"); if (st) st.innerHTML = esc(name) + vbadge(id);
+      };
+      const drawRoles = () => {
+        const next = roleBtns[0] && roleBtns[roleBtns.length - 1].nextSibling;
+        roleBtns.splice(0).forEach(x => x.remove());
+        const add = (label, role, q) => { const x = admBtn(acts, label, "", () => setRole(role, q)); if (next) acts.insertBefore(x, next); roleBtns.push(x); };
+        if (!adminIds.has(id)) add("Make admin", "admin", `Make ${name} an admin? They can manage mods and other admins, including you.`);
+        if (!modIds.has(id)) add("Make mod", "mod", `Make ${name} a moderator?`);
+        else if (adminIds.has(id)) add("Make mod", "mod", `Change ${name} from admin to moderator?`);
+        if (modIds.has(id)) add(adminIds.has(id) ? "Remove admin" : "Remove mod", null, `Remove ${name} from the team?`);
+      };
+      drawRoles();
+    }
     if (!modIds.has(id)) {
       const tb = admBtn(acts, tUntil > Date.now() ? "End timeout" : "⏱ Timeout", "", async () => {
         const on = await toggleTimeout(id, name, tUntil > Date.now());
@@ -5515,6 +5531,7 @@ async function admUserRow(id, u) {
       }
       bb.textContent = banned ? "Unban" : "Ban";
     });
+    if (modIds.has(id) && !banned) bb.style.display = "none";
   }
   return row;
 }
