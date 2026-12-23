@@ -3211,7 +3211,7 @@ async function openUserProfile(authorId) {
   document.getElementById("modalPostsCount").textContent = userPosts.length - collabCount;
   document.getElementById("modalCollabCount").textContent = collabCount;
   if (!joinedMs) {
-    // no saved join date yet (they haven't signed in since v1.7): use the date of their first post as the join date; also used on other sites where firebase isn't fully available
+    // no saved join date yet (they haven't signed in since v1.7): use the date of their first post as the join date
     const mine = userPosts.filter(p => p.authorId === authorId && p.timestamp && p.timestamp.toMillis).map(p => p.timestamp.toMillis());
     if (mine.length) {
       document.getElementById("modalJoined").textContent = new Date(Math.min(...mine)).toLocaleDateString([], { month: "short", year: "numeric" });
@@ -6025,14 +6025,20 @@ document.getElementById("avatarFile").onchange = async (e) => {
 // Trending hashtags
 async function loadTrending() {
   try {
-    const sn = await getDocs(query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(150)));
-    const weekAgo = Date.now() - 7 * 864e5, counts = {}, seenTA = new Set();
-    sn.docs.forEach(d => {
-      const x = d.data();
-      if (x.profileOnly || (x.timestamp?.toMillis() || 0) < weekAgo || blockedIds.has(x.authorId) || mutedIds.has(x.authorId)) return;
-      (x.tags || []).forEach(t => { const k = t + "|" + x.authorId; if (seenTA.has(k)) return; seenTA.add(k); counts[t] = (counts[t] || 0) + 1; });
-    });
-    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    // reading posts for this costs one read each, so reuse the answer for 30 minutes
+    let top;
+    try { const c = JSON.parse(localStorage.getItem("qlixTrendTags")); if (Date.now() - c.at < 30 * 60 * 1000) top = c.top; } catch (e) {}
+    if (!top) {
+      const sn = await getDocs(query(collection(db, "posts"), orderBy("timestamp", "desc"), limit(60)));
+      const weekAgo = Date.now() - 7 * 864e5, counts = {}, seenTA = new Set();
+      sn.docs.forEach(d => {
+        const x = d.data();
+        if (x.profileOnly || (x.timestamp?.toMillis() || 0) < weekAgo || blockedIds.has(x.authorId) || mutedIds.has(x.authorId)) return;
+        (x.tags || []).forEach(t => { const k = t + "|" + x.authorId; if (seenTA.has(k)) return; seenTA.add(k); counts[t] = (counts[t] || 0) + 1; });
+      });
+      top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+      try { localStorage.setItem("qlixTrendTags", JSON.stringify({ at: Date.now(), top })); } catch (e) {}
+    }
     const list = document.getElementById("trendList");
     list.innerHTML = "";
     top.forEach(([t, n]) => {
@@ -6046,7 +6052,7 @@ async function loadTrending() {
   } catch (e) {}
 }
 loadTrending();
-setInterval(() => { if (!document.hidden) loadTrending(); }, 5 * 60 * 1000);
+setInterval(() => { if (!document.hidden) loadTrending(); }, 30 * 60 * 1000);
 
 // Notifications permission (desktop alerts while the tab/app is in the background)
 ["notifTabBtn", "dmTabBtn"].forEach(id => document.getElementById(id).addEventListener("click", () => {
