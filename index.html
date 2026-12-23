@@ -1259,12 +1259,15 @@ body.dark .eg-body label{ color:#ccc; }
 <div class="modal-overlay" id="fanficModal"><div class="profile-modal wide-modal"><button class="close-modal" id="ffClose" aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:34px;">
     <h3 style="margin:0;">Fanfic</h3>
-    <p><small>Search Archive of Our Own. General and Teen works only. Stories open on AO3.</small></p>
+    <p><small>Search Archive of Our Own. General and Teen works only.</small></p>
+    <div id="ffSearchView">
     <input type="text" id="ffQuery" placeholder="Fandom, pairing, title…" aria-label="Search fanfic">
     <button class="btn primary" id="ffGo">Search</button>
     <p id="ffMsg" role="status"></p>
     <div id="ffList"></div>
     <button class="btn" id="ffMore" hidden>More results</button>
+    </div>
+    <div id="ffReader" hidden></div>
   </div></div></div>
 
 <div class="modal-overlay" id="groupsModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
@@ -1831,7 +1834,7 @@ async function ffSearch(more) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     $("ffList").insertAdjacentHTML("beforeend", data.works.map(w => `<div style="padding:12px 0;border-top:1px solid rgba(128,128,128,.35)">
-      <a href="${esc(w.url)}" target="_blank" rel="noopener" style="color:inherit"><b>${esc(w.title)}</b></a> by ${esc(w.author)}<br>
+      <a href="${esc(w.url)}" data-work="${esc(w.id)}" style="color:inherit"><b>${esc(w.title)}</b></a> by ${esc(w.author)}<br>
       <small>${esc(w.fandoms.join(", "))}<br>${esc(w.rating)}, ${esc(w.words || "0")} words, chapters ${esc(w.chapters)}</small>
       <p style="margin:6px 0">${esc(w.summary)}</p>
       <small>${esc(w.tags.join(", "))}</small></div>`).join(""));
@@ -1843,6 +1846,43 @@ async function ffSearch(more) {
   }
   ffBusy = false;
 }
+function ffShow(reading) {
+  document.getElementById("ffSearchView").hidden = reading;
+  document.getElementById("ffReader").hidden = !reading;
+}
+let ffOpening = 0;
+async function ffRead(id) {
+  const box = document.getElementById("ffReader"), mine = ++ffOpening;
+  const link = `https://archiveofourown.org/works/${encodeURIComponent(id)}`;
+  const top = `<button class="btn ff-back">← Back to results</button> <a href="${link}" target="_blank" rel="noopener" style="color:inherit">Open on AO3</a>`;
+  const show = (body) => {
+    box.innerHTML = top + body;
+    box.querySelector(".ff-back").onclick = () => { ffOpening++; ffShow(false); };
+    box.scrollIntoView();
+  };
+  ffShow(true); show("<p>Loading…</p>");
+  try {
+    const res = await fetch(`${AO3_URL}/?work=${encodeURIComponent(id)}`);
+    const work = await res.json();
+    if (mine !== ffOpening) return;
+    if (!res.ok) throw new Error(work.error);
+    const chapter = n => {
+      const total = work.chapters.length;
+      const nav = total > 1 ? `<p><button class="btn ff-prev" ${n ? "" : "disabled"}>Previous</button> Chapter ${n + 1} of ${total} <button class="btn ff-next" ${n < total - 1 ? "" : "disabled"}>Next</button></p>` : "";
+      show(`<h3>${esc(work.title)}</h3><small>by ${esc(work.author)}</small>${nav}<div style="line-height:1.6;overflow-wrap:anywhere">` +
+        work.chapters[n].map(p => `<p>${esc(p).replace(/&lt;(\/?)(em|strong)&gt;/g, "<$1$2>")}</p>`).join("") + `</div>${nav}`);
+      box.querySelectorAll(".ff-prev").forEach(b => b.onclick = () => chapter(n - 1));
+      box.querySelectorAll(".ff-next").forEach(b => b.onclick = () => chapter(n + 1));
+    };
+    chapter(0);
+  } catch (e) {
+    if (mine === ffOpening) show(`<p>${esc(e.message || "Couldn't load this story.")}</p>`);
+  }
+}
+document.getElementById("ffList").onclick = e => {
+  const a = e.target.closest("[data-work]");
+  if (a) { e.preventDefault(); ffRead(a.dataset.work); }
+};
 document.getElementById("fanficBtn").onclick = () => document.getElementById("fanficModal").classList.add("open");
 document.getElementById("ffClose").onclick = () => document.getElementById("fanficModal").classList.remove("open");
 document.getElementById("ffGo").onclick = () => ffSearch(false);
