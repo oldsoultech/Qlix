@@ -1817,7 +1817,7 @@ const commentUnsubscribes = new Map();
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&apos;" }[c]));
 
 // ----- Fanfic (AO3 search through our own Worker) -----
-const AO3_URL = "https://qlix-ao3.oldsoultechy1.workers.dev/worker.js/?q=sherlock";
+const AO3_URL = "https://qlix-ao3.oldsoultechy1.workers.dev";
 let ffPage = 1, ffQ = "", ffBusy = false;
 async function ffSearch(more) {
   const $ = id => document.getElementById(id);
