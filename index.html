@@ -1247,7 +1247,7 @@ body.dark .eg-body label{ color:#ccc; }
         <button class="btn primary" id="postBtn">Post</button>
       </div>
     </div>
-    <div class="feed-tabs" id="feedTabs"><button class="btn feed-tab active" data-mode="all">All</button><button class="btn feed-tab" data-mode="following">Following</button><button class="btn feed-tab" data-mode="saved">🔖 Saved</button><button class="btn feed-tab" data-mode="trending">🔥 Trending</button></div>
+    <div class="feed-tabs" id="feedTabs"><button class="btn feed-tab active" data-mode="all">All</button><button class="btn feed-tab" data-mode="following">Following</button><button class="btn feed-tab" data-mode="saved">🔖 Saved</button><button class="btn feed-tab" data-mode="trending">🔥 Trending</button><button class="btn" id="fanficBtn" style="flex:1">📚 Fanfic</button></div>
     <div id="tagBanner"><span id="tagBannerText"></span><button class="btn btn-sm" id="clearTagBtn">✕ Clear</button></div>
     <button class="btn" id="newPostsPill">New posts ↑</button>
     <div class="feed" id="feed"></div>
@@ -1255,6 +1255,17 @@ body.dark .eg-body label{ color:#ccc; }
   </section>
 </main>
 <footer class="site-footer"><a class="legal-link" data-legal="Terms">Terms</a> · <a class="legal-link" data-legal="Privacy">Privacy</a> · <a class="legal-link" data-legal="Rules">Community Rules</a></footer>
+
+<div class="modal-overlay" id="fanficModal"><div class="profile-modal wide-modal"><button class="close-modal" id="ffClose" aria-label="Close">✕</button>
+  <div class="modal-body" style="text-align:left; padding-top:34px;">
+    <h3 style="margin:0;">Fanfic</h3>
+    <p><small>Search Archive of Our Own. General and Teen works only. Stories open on AO3.</small></p>
+    <input type="text" id="ffQuery" placeholder="Fandom, pairing, title…" aria-label="Search fanfic">
+    <button class="btn primary" id="ffGo">Search</button>
+    <p id="ffMsg" role="status"></p>
+    <div id="ffList"></div>
+    <button class="btn" id="ffMore" hidden>More results</button>
+  </div></div></div>
 
 <div class="modal-overlay" id="groupsModal"><div class="profile-modal wide-modal"><button class="close-modal" data-close aria-label="Close">✕</button>
   <div class="modal-body" style="text-align:left; padding-top:34px;">
@@ -1804,6 +1815,39 @@ let welcomeInterval = null;
 const commentUnsubscribes = new Map();
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&apos;" }[c]));
+
+// ----- Fanfic (AO3 search through our own Worker) -----
+const AO3_URL = "https://qlix-ao3.oldsoultechy1.workers.dev/worker.js/?q=sherlock";
+let ffPage = 1, ffQ = "", ffBusy = false;
+async function ffSearch(more) {
+  const $ = id => document.getElementById(id);
+  if (ffBusy) return;
+  if (!more) { ffQ = $("ffQuery").value.trim(); ffPage = 1; $("ffList").innerHTML = ""; }
+  else ffPage++;
+  if (!ffQ) return;
+  ffBusy = true; $("ffMore").hidden = true; $("ffMsg").textContent = "Searching…";
+  try {
+    const res = await fetch(`${AO3_URL}/?q=${encodeURIComponent(ffQ)}&page=${ffPage}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    $("ffList").insertAdjacentHTML("beforeend", data.works.map(w => `<div style="padding:12px 0;border-top:1px solid rgba(128,128,128,.35)">
+      <a href="${esc(w.url)}" target="_blank" rel="noopener" style="color:inherit"><b>${esc(w.title)}</b></a> by ${esc(w.author)}<br>
+      <small>${esc(w.fandoms.join(", "))}<br>${esc(w.rating)}, ${esc(w.words || "0")} words, chapters ${esc(w.chapters)}</small>
+      <p style="margin:6px 0">${esc(w.summary)}</p>
+      <small>${esc(w.tags.join(", "))}</small></div>`).join(""));
+    $("ffMsg").textContent = $("ffList").children.length ? "" : "No works to show.";
+    $("ffMore").hidden = !data.more;
+  } catch (e) {
+    if (more) { ffPage--; $("ffMore").hidden = false; }
+    $("ffMsg").textContent = e.message || "Couldn't reach the fanfic search.";
+  }
+  ffBusy = false;
+}
+document.getElementById("fanficBtn").onclick = () => document.getElementById("fanficModal").classList.add("open");
+document.getElementById("ffClose").onclick = () => document.getElementById("fanficModal").classList.remove("open");
+document.getElementById("ffGo").onclick = () => ffSearch(false);
+document.getElementById("ffQuery").onkeydown = e => { if (e.key === "Enter") ffSearch(false); };
+document.getElementById("ffMore").onclick = () => ffSearch(true);
 const COLORS = ["#e67e22","#2e86de","#9b59b6","#16a085","#c0392b","#2c3e50"];
 function avatarSrc(pic, name) {
   if (pic) return pic;
